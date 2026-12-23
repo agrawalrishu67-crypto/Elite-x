@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, EmailStr, Field, model_validator
+from pydantic import BaseModel, EmailStr, Field, ValidationError, model_validator
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
@@ -23,7 +23,8 @@ from .ai import consensus, explain
 from .config import settings
 from .db import Analysis, Annotation, CandleRow, RiskLimits, Sync, Trade, User, Verdict
 from .engine import multi, next_candle, stats
-from .engine.analysis import Result, overlays, report, run
+from .engine import patterns as pat
+from .engine.analysis import BIAS, Result, overlays, report, run
 from .engine.candle import TF_SECONDS
 from .market import service as mk
 from .market.provider import ProviderError
@@ -196,6 +197,64 @@ def chart(tf: Tf, u: Me, db: Db, until: Annotated[int | None, Query(ge=0)] = Non
         "candles": [asdict(k) for k in r.candles], "forming": asdict(form) if form and form.ts > r.candles[-1].ts else None,
         "overlays": overlays(r), "report": report(r), "next_until": upcoming + step if upcoming else None, "missing": len(mk.gaps_in(list(r.candles), tf)),
         "error": st.error if st and until is None else None,
+    }
+
+
+@app.get("/api/now/{tf}")
+def now_screen(tf: Tf, u: Me, db: Db):
+    """One screen: the candle forming now, the price action behind it, and the trade or a wait.
+
+    Every number comes from closed candles and the rules. Nothing here is a prediction, and the app
+    places no orders: you take the trade yourself, or you leave it.
+    """
+    mk.refresh(db, tf, live=True)
+    r = need(result(db, tf), tf)
+    rep = report(r)
+    step = TF_SECONDS[tf]
+    last, t = r.candles[-1], len(r.candles) - 1
+    form = mk.forming(db, tf)
+    form = form if form and form.ts > last.ts else None
+    action = consensus.engine_action(rep)
+    src = db.scalar(select(CandleRow.source).where(CandleRow.tf == tf, CandleRow.ts == last.ts))
+
+    names = [pat.LABELS.get(p.name, p.name) for p in r.patterns if p.known == t]
+    body = abs(last.c - last.o)
+    shape = "a long body" if last.range > 0 and body / last.range > 0.66 else "a small body with long wicks" if last.range > 0 and body / last.range < 0.34 else "an ordinary body"
+    price_action = f"The last closed {tf} candle is {'up' if last.c > last.o else 'down' if last.c < last.o else 'flat'} with {shape}."
+    if names:
+        price_action += " It is " + ", ".join(names).lower() + "."
+
+    higher = {}
+    for other in ("15m", "1h", "4h"):
+        if other != tf and (rr := result(db, other, 600)) is not None:
+            higher[other] = BIAS[rr.structure.trend]
+
+    plan = None
+    if rep["status"] == "SETUP":
+        row = db.get(RiskLimits, u.id)
+        lim = risk_engine.Limits(**row.data) if row else risk_engine.Limits()
+        if lim.balance > 0:
+            entry = sum(rep["entry_zone"]) / 2
+            try:
+                plan = risk_mod.size(
+                    risk_mod.RiskIn(balance=lim.balance, risk_pct=lim.risk_pct, entry=entry, stop=rep["stop_loss"],
+                                    targets=[x["price"] for x in rep["take_profit"]], cost=lim.cost, contract_oz=lim.contract_oz, lot_step=lim.lot_step),
+                    rep["price"], rep["atr"])
+            except ValidationError as e:  # a setup the sizing rules reject is shown without a size, never with a guess
+                log.warning("could not size the setup: %s", e)
+    return {
+        "action": action,
+        "tf": tf,
+        "report": rep,
+        "price_action": price_action,
+        "patterns": names,
+        "last_closed": {**asdict(last), "closed_at": last.ts + step},
+        "forming": ({**asdict(form), "closes_at": form.ts + step, "seconds_left": max(0, form.ts + step - int(time.time()))} if form else None),
+        "market_open": mk.market_open(int(time.time())),
+        "higher_timeframes": higher,
+        "plan": plan,
+        "source": {"twelvedata": "Twelve Data", "synthetic": "practice data", "csv": "your imported file"}.get(src or "", src or "unknown"),
+        "reminder": "Elite-X places no orders. If you take this trade, you place it yourself.",
     }
 
 

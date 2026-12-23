@@ -8,6 +8,7 @@ For a direction, Claude and ChatGPT judge the same report separately. If they di
 
 | Page | What it does |
 |---|---|
+| Trade | The one screen: the candle forming now, the price action behind it, and buy, sell or wait with entry, stop, targets and size. Nothing is placed for you |
 | Chart | Candles with patterns, BOS and CHoCH, fair value and inverse gaps, liquidity, Power of 3 phases and setups. Replay, drawings, position size, written explanation, and a buy, sell or wait verdict from two models |
 | Compare | Four timeframes side by side, with conflicts between them |
 | Learn | Next-candle practice (both scenarios, what would prove each wrong, similar past candles) and lessons on each pattern |

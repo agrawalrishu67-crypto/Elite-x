@@ -30,11 +30,11 @@ function Verdicts() {
   return (
     <>
       {error && <Problem text={error} retry={reload} />}{err && <Problem text={err} />}
-      {data?.length === 0 && <p className="lead">Choose Ask both models on the <Link href="/">Chart</Link> page and the answer is kept here.</p>}
+      {data?.length === 0 && <p className="lead">Choose Ask both models on the <Link href="/chart">Chart</Link> page and the answer is kept here.</p>}
       <ul className="history">{data?.map((v) => (
         <li key={v.id}><details><summary><span>{when(v.data_ts)}</span><span>{v.tf}</span><span className={`call small ${v.action.toLowerCase()}`}>{v.action}</span></summary>
           <Call c={v.consensus} />
-          <p><Link href={`/?tf=${v.tf}&until=${v.data_ts}`}>Open this chart in replay</Link> <button type="button" className="link" onClick={() => remove(v.id)}>Delete</button></p>
+          <p><Link href={`/chart?tf=${v.tf}&until=${v.data_ts}`}>Open this chart in replay</Link> <button type="button" className="link" onClick={() => remove(v.id)}>Delete</button></p>
         </details></li>
       ))}</ul>
     </>
@@ -53,11 +53,11 @@ function Explanations() {
   return (
     <>
       {error && <Problem text={error} retry={reload} />}{err && <Problem text={err} />}
-      {data && data.length === 0 && <p className="lead">Choose Explain this chart on the <Link href="/">Chart</Link> page and the analysis is kept here, with the exact chart it was written for.</p>}
+      {data && data.length === 0 && <p className="lead">Choose Explain this chart on the <Link href="/chart">Chart</Link> page and the analysis is kept here, with the exact chart it was written for.</p>}
       <ul className="history">{data?.map((a) => (
         <li key={a.id}><details><summary><span>{when(a.data_ts)}</span><span>{a.tf}</span><span>{a.report.status === "SETUP" ? `${a.report.grade} ${a.report.direction!.toLowerCase()} setup` : "No setup"}</span><span className="muted">{a.report.market_bias}</span></summary>
           <div className="two"><Explained e={a.explanation} /><Verdict r={a.report} /></div>
-          <p><Link href={`/?tf=${a.tf}&until=${a.data_ts}`}>Open this chart in replay</Link> <button type="button" className="link" onClick={() => remove(a.id)}>Delete analysis</button></p>
+          <p><Link href={`/chart?tf=${a.tf}&until=${a.data_ts}`}>Open this chart in replay</Link> <button type="button" className="link" onClick={() => remove(a.id)}>Delete analysis</button></p>
         </details></li>
       ))}</ul>
       {data && data.length >= 30 && !done && <button type="button" className="btn" onClick={more}>Show older</button>}

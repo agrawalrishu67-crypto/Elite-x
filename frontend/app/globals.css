@@ -144,3 +144,15 @@ td[data-dir="down"] { color: var(--bad); }
   .events li { grid-template-columns: 1fr; gap: 0.2rem; }
   .events a { white-space: normal; }
 }
+
+/* the one trade screen */
+.callnow { background: var(--panel); border-radius: 8px; padding: 22px 24px; border-left: 4px solid var(--soft); }
+.callnow.buy { border-left-color: var(--good); } .callnow.sell { border-left-color: var(--bad); } .callnow.wait { border-left-color: var(--gold); }
+.verdict-big { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+.verdict-big strong { font-size: 44px; line-height: 1; letter-spacing: -1px; }
+.callnow.buy .verdict-big strong { color: var(--good); } .callnow.sell .verdict-big strong { color: var(--bad); } .callnow.wait .verdict-big strong { color: var(--gold-hi); }
+.verdict-big span { color: var(--soft); }
+.figures div { display: grid; gap: 2px; } .figures small { color: var(--soft); font-size: 13px; }
+.ticks { margin: 0; padding-left: 1.1rem; display: grid; gap: 6px; max-width: 74ch; }
+.ticks.bad-list li { color: #f0a48c; }
+@media (max-width: 600px) { .verdict-big strong { font-size: 34px; } }

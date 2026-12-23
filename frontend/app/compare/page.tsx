@@ -20,7 +20,7 @@ function Pane({ start }: { start: Tf }) {
       <div className="bar">
         <label className="inline">Timeframe <select value={tf} onChange={(e) => setTf(e.target.value as Tf)}>{TIMEFRAMES.map((t) => <option key={t}>{t}</option>)}</select></label>
         {d && <span>{d.report.market_bias}</span>}
-        <span className="grow" /><Link href={`/?tf=${tf}`}>Open full chart</Link>
+        <span className="grow" /><Link href={`/chart?tf=${tf}`}>Open full chart</Link>
       </div>
       {d ? <Chart data={d} tf={tf} layers={LAYERS} patterns={NONE} compact /> : <div className="hole">{error ? <Problem text={error} retry={reload} /> : <p className="muted">Loading {tf} candles</p>}</div>}
     </section>

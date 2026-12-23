@@ -17,6 +17,7 @@ browser ── Caddy (HTTPS) ─┬─ web   Next.js, React, Lightweight Charts
 | `backend/app/news/sources.py` | Official calendar feeds behind one swappable interface, with a shipped FOMC fallback that labels itself |
 | `backend/app/news/service.py`, `reactions.py` | Stores the calendar; measures what the price did around past releases |
 | `backend/app/main.py`, `security.py` | Routes, sessions, limits |
+| `frontend/app/page.tsx` | The one trade screen, from `GET /api/now/{tf}` |
 | `frontend/components/Chart.tsx` | Chart and overlay drawing |
 
 ## Decisions that matter

@@ -86,7 +86,7 @@ export default function Learn() {
             <h3>What followed the {s.n} most similar candles</h3>
             <p>{s.up} of {s.n} were followed by a rising candle ({pct(s.rate_up)}, likely between {pct(s.low)} and {pct(s.high)}). Across all candles it is {pct(s.base_up)}. {s.clear ? "That differs from normal here, but one comparison is weak evidence." : "That is no different from normal, so past look-alikes give no direction."} The next candle&apos;s usual range was {price(s.median_range)}.</p>
             <RangeBar rate={s.rate_up} low={s.low} high={s.high} base={s.base_up} />
-            <ul className="examples num">{s.examples.map((e) => <li key={e.ts}><Link href={`/?tf=${tf}&until=${e.ts + SECONDS[tf]}`}>{when(e.ts, tf)}</Link><span className={e.next_move > 0 ? "good" : e.next_move < 0 ? "bad" : ""}>{signed(e.next_move)}</span></li>)}</ul>
+            <ul className="examples num">{s.examples.map((e) => <li key={e.ts}><Link href={`/chart?tf=${tf}&until=${e.ts + SECONDS[tf]}`}>{when(e.ts, tf)}</Link><span className={e.next_move > 0 ? "good" : e.next_move < 0 ? "bad" : ""}>{signed(e.next_move)}</span></li>)}</ul>
             <p className="muted small">Open an example in replay and decide what you would do before you press Next candle.</p>
           </div> : <p className="muted">At least 200 candles are needed to look for similar ones.</p>}
           <ul className="limits">{x.limits.map((l) => <li key={l}>{l}</li>)}</ul>
@@ -96,7 +96,7 @@ export default function Learn() {
         <h2>How candles form</h2>
         <p className="lead">A candle records four prices. The body runs from open to close and the wicks reach the high and low. Gold bodies closed higher, grey ones closed lower.</p>
         <div className="lessons">{PATTERNS.map((p) => (
-          <article key={p.key}><Candles rows={p.rows} title={`${p.name} example`} /><div><h3>{p.name}</h3><p>{p.forms}</p><p>{p.means}</p><p className="wrong">Weak: {p.fails.charAt(0).toLowerCase() + p.fails.slice(1)}</p><Link href={`/?tf=${tf}&pattern=${p.key}`}>Show on chart</Link></div></article>
+          <article key={p.key}><Candles rows={p.rows} title={`${p.name} example`} /><div><h3>{p.name}</h3><p>{p.forms}</p><p>{p.means}</p><p className="wrong">Weak: {p.fails.charAt(0).toLowerCase() + p.fails.slice(1)}</p><Link href={`/chart?tf=${tf}&pattern=${p.key}`}>Show on chart</Link></div></article>
         ))}</div>
       </section>
       <section>

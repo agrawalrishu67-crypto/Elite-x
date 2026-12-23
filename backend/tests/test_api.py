@@ -174,3 +174,29 @@ def test_real_sdk_request_shape(provider):
 def test_unconnected_provider_is_refused(filled):
     r = filled.post("/api/analyses", json={"tf": "5m", "provider": "chatgpt"})
     assert r.status_code == 409 and "not connected" in r.json()["detail"]
+
+
+# --- the one trade screen ---
+def test_now_screen_answers_buy_sell_or_wait(client, filled):
+    r = client.get("/api/now/5m")
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["action"] in ("BUY", "SELL", "WAIT")
+    assert out["price_action"].startswith("The last closed 5m candle is")
+    assert out["source"] == "your imported file"  # the fixture stores candles as a CSV import
+    assert "places no orders" in out["reminder"]
+    assert out["last_closed"]["closed_at"] == out["last_closed"]["ts"] + 300
+    if out["action"] == "WAIT":
+        assert out["report"]["status"] == "NO_SETUP" or out["report"]["conflicts"]
+
+
+def test_now_screen_never_sizes_without_a_balance(client, filled):
+    out = client.get("/api/now/5m").json()
+    assert out["plan"] is None
+
+
+def test_now_screen_sizes_the_trade_once_a_balance_is_set(client, filled, db):
+    client.put("/api/limits", json={"balance": 10000, "risk_pct": 1, "daily_loss_pct": 3, "weekly_loss_pct": 6, "max_trades_day": 5, "cost": 0.3, "contract_oz": 100, "lot_step": 0.01})
+    out = client.get("/api/now/5m").json()
+    if out["report"]["status"] == "SETUP":
+        assert out["plan"] and out["plan"]["lots"] >= 0
