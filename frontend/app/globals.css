@@ -64,13 +64,23 @@ ul.warn { list-style: none; padding: 0; } ul.warn li { border-left: 3px solid va
 .facts { display: grid; gap: 10px; } .facts dt { font-weight: 650; } .facts dd { color: #d5cfc1; }
 .explained { display: grid; gap: 8px; align-content: start; } .panel .explained { border: 1px solid #4a4230; border-radius: 6px; padding: 12px; background: #0b0a07; }
 .tool.open { display: grid; gap: 8px; border: 1px solid #4a4230; border-radius: 6px; padding: 12px; }
+.judgement { font-weight: 650; } .judgement.ok { color: var(--good); } .judgement.no { color: var(--bad); }
+.limitbar { display: grid; gap: 5px; max-width: 520px; font-size: 14px; }
+.track { height: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+.track i { display: block; height: 100%; background: var(--gold); } .track i[data-full] { background: var(--bad); }
+.limits { display: grid; gap: 16px; max-width: 620px; } .limits .grid2 { gap: 14px 20px; }
 .consensus { display: grid; gap: 10px; }
 .call { font-size: 27px; font-weight: 800; font-stretch: 112%; letter-spacing: .02em; color: var(--soft); }
 .call.buy { color: var(--good); } .call.sell { color: var(--bad); } .call.wait { color: var(--gold); }
 .call.small { font-size: inherit; font-weight: 650; letter-spacing: 0; }
 .opinions { display: grid; gap: 14px; } .opinions > div { display: grid; gap: 6px; border-left: 3px solid var(--line); padding-left: 10px; }
 .factors { width: 100%; border-collapse: collapse; font-size: 13px; } .factors :is(th, td) { text-align: left; padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); } .factors thead th { color: var(--soft); font-weight: 500; } .factors .differ td:last-child { color: var(--gold-hi); }
-.page .consensus { max-width: 74ch; } .page .opinions { grid-template-columns: 1fr 1fr; }
+.page .judgement { font-weight: 650; } .judgement.ok { color: var(--good); } .judgement.no { color: var(--bad); }
+.limitbar { display: grid; gap: 5px; max-width: 520px; font-size: 14px; }
+.track { height: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+.track i { display: block; height: 100%; background: var(--gold); } .track i[data-full] { background: var(--bad); }
+.limits { display: grid; gap: 16px; max-width: 620px; } .limits .grid2 { gap: 14px 20px; }
+.consensus { max-width: 74ch; } .page .opinions { grid-template-columns: 1fr 1fr; }
 @media (max-width: 760px) { .page .opinions { grid-template-columns: 1fr; } }
 .tool summary { font-weight: 650; cursor: pointer; min-height: 32px; } .tool form { display: grid; gap: 10px; margin: 8px 0; } .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
 

@@ -12,7 +12,7 @@ browser ── Caddy (HTTPS) ─┬─ web   Next.js, React, Lightweight Charts
 | `backend/app/engine` | Pure functions from closed candles to patterns, structure, gaps, levels, setups, report and statistics. No network, database or clock |
 | `backend/app/market` | Price provider interface, Twelve Data adapter, storage, CSV import, background refresh |
 | `backend/app/ai` | Claude and ChatGPT explanations and verdicts, number check, fixed-wording fallback |
-| `backend/app/trades.py`, `risk.py` | Trade import and analysis, position size |
+| `backend/app/trades.py`, `risk.py`, `risk_engine.py` | Trade import and analysis, position size, account limits |
 | `backend/app/main.py`, `security.py` | Routes, sessions, limits |
 | `frontend/components/Chart.tsx` | Chart and overlay drawing |
 

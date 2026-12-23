@@ -15,11 +15,12 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from . import risk as risk_mod
+from . import risk_engine
 from . import security as sec
 from . import trades as tr
 from .ai import consensus, explain
 from .config import settings
-from .db import Analysis, Annotation, CandleRow, Sync, Trade, User, Verdict
+from .db import Analysis, Annotation, CandleRow, RiskLimits, Sync, Trade, User, Verdict
 from .engine import multi, next_candle, stats
 from .engine.analysis import Result, overlays, report, run
 from .engine.candle import TF_SECONDS
@@ -412,6 +413,39 @@ def clear_trades(u: Me, db: Db):
     n = db.execute(delete(Trade).where(Trade.user_id == u.id)).rowcount
     db.commit()
     return {"deleted": n}
+
+
+# --- account risk ---
+def limits_of(db, u: User) -> risk_engine.Limits:
+    row = db.get(RiskLimits, u.id)
+    return risk_engine.Limits(**row.data) if row else risk_engine.Limits()
+
+
+def my_trades(db, u: User) -> list[Trade]:
+    return list(db.scalars(select(Trade).where(Trade.user_id == u.id)))
+
+
+@app.get("/api/limits")
+def get_limits(u: Me, db: Db):
+    return limits_of(db, u).model_dump()
+
+
+@app.put("/api/limits")
+def set_limits(x: risk_engine.Limits, u: Me, db: Db):
+    db.merge(RiskLimits(user_id=u.id, data=x.model_dump()))
+    db.commit()
+    return x.model_dump()
+
+
+@app.get("/api/risk/status")
+def risk_status(u: Me, db: Db):
+    return risk_engine.status(limits_of(db, u), my_trades(db, u))
+
+
+@app.post("/api/risk/check")
+def risk_check(x: risk_engine.PlanIn, u: Me, db: Db):
+    r = result(db, "5m", WINDOW)
+    return risk_engine.check(limits_of(db, u), x, my_trades(db, u), r.candles[-1].c if r else None, r.atr[-1] if r else None)
 
 
 @app.post("/api/risk")

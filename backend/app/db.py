@@ -68,6 +68,15 @@ class Analysis(Base):
     __table_args__ = (Index("ix_analyses_user_created", "user_id", "created_at"),)
 
 
+class RiskLimits(Base):
+    """One row per user: the limits they set for themselves."""
+
+    __tablename__ = "risk_limits"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    data: Mapped[dict] = mapped_column(JSON)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
 class Verdict(Base):
     """A finished two-model judgement, kept with the exact report it was made from."""
 

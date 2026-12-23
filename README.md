@@ -12,6 +12,7 @@ For a direction, Claude and ChatGPT judge the same report separately. If they di
 | Compare | Four timeframes side by side, with conflicts between them |
 | Learn | Next-candle practice (both scenarios, what would prove each wrong, similar past candles) and lessons on each pattern |
 | Statistics | Every pattern against a baseline and every setup after costs, with uncertainty ranges |
+| Risk | Your balance and limits, what today and this week have cost, and whether one more trade fits |
 | My trades | Imports a MetaTrader report or CSV and compares your trades with the rules |
 | History | Saved explanations and verdicts, each linked to the chart it was made from |
 
