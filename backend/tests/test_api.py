@@ -1,5 +1,4 @@
 import json
-import time
 from types import SimpleNamespace
 
 import anthropic
@@ -14,17 +13,8 @@ from app.market import service as mk
 from app.market.provider import ProviderError
 from app.market.twelvedata import parse
 
+from .conftest import T0
 from .synthetic import walk
-
-NOW = int(time.time())
-T0 = (NOW // 300 - 1000) * 300
-
-
-@pytest.fixture
-def filled(owner, db):
-    mk.store(db, "5m", walk(900, t0=T0), "csv")
-    db.commit()
-    return owner
 
 
 def test_accounts(client):

@@ -48,8 +48,8 @@ def _numbers(text: str) -> set[float]:
     return {float(m.replace(",", "").rstrip(".")) for m in NUM.findall(text)}
 
 
-def unsupported_numbers(e: Explanation, rep: dict) -> set[float]:
-    text = " ".join([e.headline, e.what_happened, e.setup, *e.risks, *e.watch_next])
+def unsupported_numbers(parts: list[str], rep: dict) -> set[float]:
+    text = " ".join(parts)
     # "Power of 3" and small counts such as "two candles" are wording, not market data
     allowed = _numbers(json.dumps(_facts(rep))) | {1, 2, 3}
     return {n for n in _numbers(text) if n not in allowed}
@@ -72,7 +72,7 @@ class Unusable(Exception):
     """The provider gave no explanation we can show. The message says why, in words for the user."""
 
 
-def _claude(facts: str, client: Any | None) -> Explanation:
+def _claude[T: BaseModel](system: str, facts: str, schema: type[T], client: Any | None) -> T:
     s = settings()
     client = client or anthropic.Anthropic(api_key=s.anthropic_api_key, timeout=90)
     try:
@@ -83,9 +83,9 @@ def _claude(facts: str, client: Any | None) -> Explanation:
             output_config={"effort": "medium"},
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
-            system=SYSTEM,
+            system=system,
             messages=[{"role": "user", "content": facts}],
-            output_format=Explanation,
+            output_format=schema,
         )
     except anthropic.AuthenticationError as e:
         raise Unusable("The Claude API key was rejected. Check ANTHROPIC_API_KEY.") from e
@@ -98,16 +98,16 @@ def _claude(facts: str, client: Any | None) -> Explanation:
     return r.parsed_output
 
 
-def _chatgpt(facts: str, client: Any | None) -> Explanation:
+def _chatgpt[T: BaseModel](system: str, facts: str, schema: type[T], client: Any | None) -> T:
     s = settings()
     client = client or openai.OpenAI(api_key=s.openai_api_key, timeout=90)
     try:
         r = client.responses.parse(
             model=s.openai_model,
             max_output_tokens=8000,
-            instructions=SYSTEM,
+            instructions=system,
             input=facts,
-            text_format=Explanation,
+            text_format=schema,
             store=False,
         )
     except openai.AuthenticationError as e:
@@ -133,8 +133,8 @@ def connected() -> list[str]:
 def ask(rep: dict, provider: str, client: Any | None = None) -> dict:
     facts = "Explain this report.\n\n" + json.dumps(_facts(rep), indent=1)
     try:
-        e = PROVIDERS[provider](facts, client)
-        extra = unsupported_numbers(e, rep)
+        e = PROVIDERS[provider](SYSTEM, facts, Explanation, client)
+        extra = unsupported_numbers([e.headline, e.what_happened, e.setup, *e.risks, *e.watch_next], rep)
         if extra:
             log.warning("%s used numbers outside the report: %s", provider, extra)
             raise Unusable(f"{NAMES[provider]}'s text contained a number that is not in the report, so it was discarded.")

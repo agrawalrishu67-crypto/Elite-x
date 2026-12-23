@@ -63,6 +63,15 @@ label { display: grid; gap: 5px; font-size: 14px; align-content: start; } label.
 ul.warn { list-style: none; padding: 0; } ul.warn li { border-left: 3px solid var(--gold); padding: 2px 0 2px 10px; }
 .facts { display: grid; gap: 10px; } .facts dt { font-weight: 650; } .facts dd { color: #d5cfc1; }
 .explained { display: grid; gap: 8px; align-content: start; } .panel .explained { border: 1px solid #4a4230; border-radius: 6px; padding: 12px; background: #0b0a07; }
+.tool.open { display: grid; gap: 8px; border: 1px solid #4a4230; border-radius: 6px; padding: 12px; }
+.consensus { display: grid; gap: 10px; }
+.call { font-size: 27px; font-weight: 800; font-stretch: 112%; letter-spacing: .02em; color: var(--soft); }
+.call.buy { color: var(--good); } .call.sell { color: var(--bad); } .call.wait { color: var(--gold); }
+.call.small { font-size: inherit; font-weight: 650; letter-spacing: 0; }
+.opinions { display: grid; gap: 14px; } .opinions > div { display: grid; gap: 6px; border-left: 3px solid var(--line); padding-left: 10px; }
+.factors { width: 100%; border-collapse: collapse; font-size: 13px; } .factors :is(th, td) { text-align: left; padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); } .factors thead th { color: var(--soft); font-weight: 500; } .factors .differ td:last-child { color: var(--gold-hi); }
+.page .consensus { max-width: 74ch; } .page .opinions { grid-template-columns: 1fr 1fr; }
+@media (max-width: 760px) { .page .opinions { grid-template-columns: 1fr; } }
 .tool summary { font-weight: 650; cursor: pointer; min-height: 32px; } .tool form { display: grid; gap: 10px; margin: 8px 0; } .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
 
 .page { width: 100%; max-width: 1080px; margin: 0 auto; padding: 28px 20px 72px; display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); align-content: start; } .page.wide { max-width: 1700px; }

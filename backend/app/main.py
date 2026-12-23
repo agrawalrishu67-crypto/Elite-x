@@ -17,9 +17,9 @@ from sqlalchemy.dialects.postgresql import insert
 from . import risk as risk_mod
 from . import security as sec
 from . import trades as tr
-from .ai import explain
+from .ai import consensus, explain
 from .config import settings
-from .db import Analysis, Annotation, CandleRow, Sync, Trade, User
+from .db import Analysis, Annotation, CandleRow, Sync, Trade, User, Verdict
 from .engine import multi, next_candle, stats
 from .engine.analysis import Result, overlays, report, run
 from .engine.candle import TF_SECONDS
@@ -301,6 +301,41 @@ class AnnotationIn(BaseModel):
 
 def ann_out(a: Annotation) -> dict:
     return {"id": a.id, "tf": a.tf, "kind": a.kind, **a.data}
+
+
+# --- two-model verdict ---
+def verdict_out(v: Verdict) -> dict:
+    return {"id": v.id, "created_at": v.created_at.isoformat(), "tf": v.tf, "data_ts": v.data_ts, "action": v.action, "report": v.report, "consensus": v.consensus}
+
+
+@app.post("/api/verdicts", dependencies=[Depends(ai_limit)])
+def judge(x: ExplainIn, u: Me, db: Db):
+    """Both models judge the same report. One missing or disagreeing model means WAIT."""
+    rep = report(need(result(db, x.tf, WINDOW, x.until), x.tf))
+    s = settings()
+    for p in explain.connected():
+        mk.bump(db, p, s.ai_daily_limit, f"Today's limit for {explain.NAMES[p]} is reached. Try again tomorrow.")
+    out = consensus.run(rep)
+    v = Verdict(user_id=u.id, tf=x.tf, data_ts=rep["data_timestamp"], action=out["action"], report=rep, consensus=out)
+    db.add(v)
+    db.commit()
+    return verdict_out(v)
+
+
+@app.get("/api/verdicts")
+def verdicts(u: Me, db: Db, before: Annotated[int | None, Query(ge=0)] = None):
+    q = select(Verdict).where(Verdict.user_id == u.id)
+    if before:
+        q = q.where(Verdict.id < before)
+    return [verdict_out(v) for v in db.scalars(q.order_by(Verdict.id.desc()).limit(30))]
+
+
+@app.delete("/api/verdicts/{id}")
+def delete_verdict(id: int, u: Me, db: Db):
+    if not db.execute(delete(Verdict).where(Verdict.id == id, Verdict.user_id == u.id)).rowcount:
+        raise HTTPException(404, "That verdict no longer exists.")
+    db.commit()
+    return {"ok": True}
 
 
 @app.get("/api/annotations/{tf}")

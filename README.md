@@ -2,16 +2,18 @@
 
 A private XAUUSD chart-intelligence web app for learning and analysis. It marks the chart by a fixed set of rules, explains what it sees, lets you replay history candle by candle, and measures how often each rule worked.
 
-It never places an order, never predicts the next candle, and never shows a win probability for a setup.
+It never places an order, never predicts the next candle, and never shows a win probability for a setup. Trading stays manual.
+
+For a direction, Claude and ChatGPT judge the same report separately. If they disagree with each other, or with the rules the engine applied, the answer is WAIT.
 
 | Page | What it does |
 |---|---|
-| Chart | Candles with patterns, BOS and CHoCH, fair value and inverse gaps, liquidity, Power of 3 phases and setups. Replay, drawings, position size, written explanation |
+| Chart | Candles with patterns, BOS and CHoCH, fair value and inverse gaps, liquidity, Power of 3 phases and setups. Replay, drawings, position size, written explanation, and a buy, sell or wait verdict from two models |
 | Compare | Four timeframes side by side, with conflicts between them |
 | Learn | Next-candle practice (both scenarios, what would prove each wrong, similar past candles) and lessons on each pattern |
 | Statistics | Every pattern against a baseline and every setup after costs, with uncertainty ranges |
 | My trades | Imports a MetaTrader report or CSV and compares your trades with the rules |
-| History | Saved explanations, each linked to the chart it was written for |
+| History | Saved explanations and verdicts, each linked to the chart it was made from |
 
 ## Run it on your computer
 

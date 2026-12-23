@@ -11,7 +11,7 @@ browser ── Caddy (HTTPS) ─┬─ web   Next.js, React, Lightweight Charts
 |---|---|
 | `backend/app/engine` | Pure functions from closed candles to patterns, structure, gaps, levels, setups, report and statistics. No network, database or clock |
 | `backend/app/market` | Price provider interface, Twelve Data adapter, storage, CSV import, background refresh |
-| `backend/app/ai` | Claude and ChatGPT explanations, number check, fixed-wording fallback |
+| `backend/app/ai` | Claude and ChatGPT explanations and verdicts, number check, fixed-wording fallback |
 | `backend/app/trades.py`, `risk.py` | Trade import and analysis, position size |
 | `backend/app/main.py`, `security.py` | Routes, sessions, limits |
 | `frontend/components/Chart.tsx` | Chart and overlay drawing |
@@ -25,6 +25,8 @@ browser ── Caddy (HTTPS) ─┬─ web   Next.js, React, Lightweight Charts
 **No edge on random data.** `test_random_data_shows_no_edge` runs the setups on random walks. A result clearly above zero there would mean a detector cheats.
 
 **Pessimistic fills.** Entry at the next open, cost on every trade, and a candle that touches both stop and target counts as a stop.
+
+**One model is never enough.** `ai/consensus.py` sends the same report to Claude and ChatGPT separately, with no sight of each other's answer. BUY or SELL needs three things to line up: both models choose it, and the engine's own rules found a setup in that direction with no conflicts. Anything else is WAIT, and the reason says which test failed. Each model also rates five factors, so you can see where they differ even when they reach the same answer.
 
 **The model does not analyse.** Code produces the report. Claude or ChatGPT rephrases it, and unknown numbers cause its text to be discarded.
 

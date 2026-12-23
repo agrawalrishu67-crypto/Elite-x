@@ -2,6 +2,7 @@
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chart, type ChartHandle, type Layers, type Point, type Tool } from "@/components/Chart";
+import { AskBoth } from "@/components/Consensus";
 import { PositionSize } from "@/components/PositionSize";
 import { Details, Explained, Verdict } from "@/components/Report";
 import { useApp } from "@/components/Shell";
@@ -159,6 +160,7 @@ export function Workspace() {
           <button type="button" className="btn gold wide" onClick={explain} disabled={busy}>{busy ? "Writing the explanation" : "Explain this chart"}</button>
           {err && <p className="error" role="alert">{err}</p>}
           {said ? <div role="status"><Explained e={said.explanation} /></div> : status && !status.ai.length && <p className="muted small">No AI is connected, so explanations use fixed wording. Settings shows how to connect Claude or ChatGPT.</p>}
+          <AskBoth tf={tf} until={until} ready={(status?.ai.length ?? 0) > 1} />
           <Details r={shown.report} />
           <PositionSize r={shown.report} />
           <p className="muted small">Analysis and education only. A setup means the lecture rules matched; it is not a win probability. Measured results are in Statistics.</p>

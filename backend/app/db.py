@@ -68,6 +68,21 @@ class Analysis(Base):
     __table_args__ = (Index("ix_analyses_user_created", "user_id", "created_at"),)
 
 
+class Verdict(Base):
+    """A finished two-model judgement, kept with the exact report it was made from."""
+
+    __tablename__ = "verdicts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    tf: Mapped[str] = mapped_column(String(4))
+    data_ts: Mapped[int] = mapped_column(BigInteger)
+    action: Mapped[str] = mapped_column(String(4))
+    report: Mapped[dict] = mapped_column(JSON)
+    consensus: Mapped[dict] = mapped_column(JSON)
+    __table_args__ = (Index("ix_verdicts_user_created", "user_id", "created_at"),)
+
+
 class Annotation(Base):
     __tablename__ = "annotations"
     id: Mapped[int] = mapped_column(primary_key=True)
