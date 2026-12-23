@@ -14,6 +14,7 @@ from pydantic import BaseModel, EmailStr, Field, model_validator
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
+from . import backtest as bt
 from . import risk as risk_mod
 from . import risk_engine
 from . import security as sec
@@ -413,6 +414,14 @@ def clear_trades(u: Me, db: Db):
     n = db.execute(delete(Trade).where(Trade.user_id == u.id)).rowcount
     db.commit()
     return {"deleted": n}
+
+
+# --- backtesting ---
+@app.post("/api/backtest", dependencies=[Depends(heavy)])
+def backtest(f: bt.Filters, u: Me, db: Db):
+    """Replays the app's own setups over stored candles. It places nothing and changes nothing."""
+    r = need(result(db, f.tf, 20000, f.end), f.tf)
+    return bt.run(r, f)
 
 
 # --- account risk ---
