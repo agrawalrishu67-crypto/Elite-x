@@ -1,0 +1,378 @@
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from collections import OrderedDict
+from contextlib import asynccontextmanager
+from dataclasses import asdict
+from typing import Annotated, Literal
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, EmailStr, Field, model_validator
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert
+
+from . import risk as risk_mod
+from . import security as sec
+from . import trades as tr
+from .ai import explain
+from .config import settings
+from .db import Analysis, Annotation, CandleRow, Sync, Trade, User
+from .engine import multi, next_candle, stats
+from .engine.analysis import Result, overlays, report, run
+from .engine.candle import TF_SECONDS
+from .market import service as mk
+from .market.provider import ProviderError
+from .security import Db, Me, Owner, RateLimit
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+log = logging.getLogger("elitex")
+Tf = Literal["1m", "5m", "15m", "30m", "1h", "4h", "1d"]
+WINDOW, MIN_BARS, MAX_UPLOAD = 1500, 60, 15_000_000
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    s, stop = settings(), threading.Event()
+    if s.poll and s.twelvedata_api_key:
+        threading.Thread(target=mk.poll_forever, args=(stop,), daemon=True, name="poller").start()
+    yield
+    stop.set()
+
+
+app = FastAPI(title="ELITE-X API", version="1.0.0", lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None,
+              description="XAUUSD chart analysis. Everything here is analysis and education; no endpoint places an order.")
+
+
+@app.middleware("http")
+async def headers(request: Request, call_next):
+    resp = await call_next(request)
+    resp.headers.update({"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "same-origin", "Cache-Control": "no-store"})
+    return resp
+
+
+@app.exception_handler(Exception)
+async def crash(request: Request, exc: Exception):
+    log.error("unhandled error on %s", request.url.path, exc_info=exc)
+    return JSONResponse({"detail": "Something went wrong on the server. The error was logged."}, 500)
+
+
+# --- results cache: detectors are pure, so a result is valid for as long as its candles are ---
+_cache: OrderedDict[tuple, Result] = OrderedDict()
+_cache_lock = threading.Lock()
+
+
+def result(db, tf: str, bars: int = WINDOW, until: int | None = None) -> Result | None:
+    ks = mk.load(db, tf, bars, until)
+    if len(ks) < MIN_BARS:
+        return None
+    key = (tf, hash(tuple(ks)))
+    with _cache_lock:
+        if key in _cache:
+            _cache.move_to_end(key)
+            return _cache[key]
+    r = run(ks, tf, settings().trade_cost_usd)
+    with _cache_lock:
+        _cache[key] = r
+        while len(_cache) > 40:
+            _cache.popitem(last=False)
+    return r
+
+
+def need(r: Result | None, tf: str) -> Result:
+    if r is None:
+        raise HTTPException(409, f"There are fewer than {MIN_BARS} closed {tf} candles. Connect Twelve Data or import a CSV file in Settings.")
+    return r
+
+
+# --- accounts ---
+login_limit, signup_limit = RateLimit(8, 60, "login"), RateLimit(5, 300, "signup")
+heavy, ai_limit = RateLimit(20, 60, "upload"), RateLimit(10, 60, "ai")
+
+
+class Login(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=200)
+
+
+class Signup(Login):
+    password: str = Field(min_length=10, max_length=200)
+    setup_code: str = Field(default="", max_length=200)
+
+
+def user_out(u: User) -> dict:
+    return {"email": u.email, "role": u.role}
+
+
+def set_cookie(resp: Response, u: User) -> None:
+    resp.set_cookie(sec.COOKIE, sec.make_token(u), max_age=int(sec.TTL.total_seconds()), httponly=True, secure=settings().cookie_secure, samesite="strict", path="/")
+
+
+@app.get("/api/health")
+def health(db: Db):
+    db.execute(select(1))
+    return {"ok": True}
+
+
+@app.get("/api/auth/state")
+def auth_state(db: Db):
+    return {"needs_owner": db.scalar(select(func.count(User.id))) == 0, "needs_code": bool(settings().setup_code)}
+
+
+@app.post("/api/auth/signup", dependencies=[Depends(signup_limit)])
+def signup(x: Signup, db: Db, resp: Response):
+    """Creates the owner account. Closed as soon as one exists."""
+    code = settings().setup_code
+    if code and not sec.jwt.utils.constant_time_compare(x.setup_code, code):
+        raise HTTPException(403, "The setup code is wrong.")
+    db.execute(select(func.pg_advisory_xact_lock(7241)))  # two simultaneous first signups must not both win
+    if db.scalar(select(func.count(User.id))):
+        raise HTTPException(403, "An owner account already exists. Sign in instead.")
+    u = User(email=x.email.lower(), password_hash=sec.hash_password(x.password), role="owner")
+    db.add(u)
+    db.commit()
+    set_cookie(resp, u)
+    return user_out(u)
+
+
+@app.post("/api/auth/login", dependencies=[Depends(login_limit)])
+def login(x: Login, db: Db, resp: Response):
+    u = db.scalar(select(User).where(User.email == x.email.lower()))
+    ok = sec.verify_password(u.password_hash if u else sec.DUMMY, x.password)
+    if not u or not ok:
+        raise HTTPException(401, "The email or password is wrong.")
+    set_cookie(resp, u)
+    return user_out(u)
+
+
+@app.post("/api/auth/logout")
+def logout(u: Me, db: Db, resp: Response):
+    u.token_version += 1  # signs out every device
+    db.commit()
+    resp.delete_cookie(sec.COOKIE, path="/")
+    return {"ok": True}
+
+
+@app.get("/api/auth/me")
+def me(u: Me):
+    return user_out(u)
+
+
+# --- market data ---
+@app.get("/api/status")
+def status(u: Me, db: Db):
+    s = settings()
+    rows = db.execute(select(CandleRow.tf, func.count(), func.min(CandleRow.ts), func.max(CandleRow.ts)).group_by(CandleRow.tf)).all()
+    src = sorted(set(db.scalars(select(CandleRow.source).distinct())))
+    errs = {x.tf: x.error for x in db.scalars(select(Sync)) if x.error}
+    order = list(TF_SECONDS)
+    return {
+        "provider": "Twelve Data" if s.twelvedata_api_key else None, "ai": bool(s.anthropic_api_key), "market_open": mk.market_open(time.time()),
+        "credits_used": mk.used_today(db, "twelvedata"), "credits_limit": s.td_daily_credits,
+        "sources": src, "synthetic": "synthetic" in src,
+        "timeframes": [{"tf": tf, "count": n, "first": a, "last_close": b + TF_SECONDS[tf]} for tf, n, a, b in sorted(rows, key=lambda r: order.index(r[0]))],
+        "errors": errs,
+    }
+
+
+@app.get("/api/chart/{tf}")
+def chart(tf: Tf, u: Me, db: Db, until: Annotated[int | None, Query(ge=0)] = None, bars: Annotated[int, Query(ge=100, le=3000)] = WINDOW):
+    """Candles, overlays and report together. With `until`, everything is computed as it stood at that moment."""
+    if until is None:
+        mk.refresh(db, tf, live=True)
+    r = need(result(db, tf, bars, until), tf)
+    st = db.get(Sync, tf)
+    step = TF_SECONDS[tf]
+    upcoming = db.scalar(select(func.min(CandleRow.ts)).where(CandleRow.tf == tf, CandleRow.ts > r.candles[-1].ts)) if until is not None else None
+    form = mk.forming(db, tf) if until is None else None
+    return {
+        "candles": [asdict(k) for k in r.candles], "forming": asdict(form) if form and form.ts > r.candles[-1].ts else None,
+        "overlays": overlays(r), "report": report(r), "next_until": upcoming + step if upcoming else None, "missing": len(mk.gaps_in(list(r.candles), tf)),
+        "error": st.error if st and until is None else None,
+    }
+
+
+@app.get("/api/multi")
+def multi_tf(u: Me, db: Db, until: Annotated[int | None, Query(ge=0)] = None):
+    out = {tf: r for tf in ("1d", "4h", "1h", "15m", "5m", "1m") if (r := result(db, tf, WINDOW, until))}
+    return multi.combine(out)
+
+
+@app.get("/api/next-candle/{tf}")
+def next_candle_lesson(tf: Tf, u: Me, db: Db):
+    mk.refresh(db, tf, live=True)
+    r = need(result(db, tf, 5000), tf)
+    f = mk.forming(db, tf)
+    return next_candle.lesson(r, f if f and f.ts > r.candles[-1].ts else None, int(time.time()))
+
+
+@app.get("/api/stats/{tf}")
+def statistics(tf: Tf, u: Me, db: Db):
+    r = need(result(db, tf, 20000), tf)
+    return {"candles": len(r.candles), "from": r.candles[0].ts, "to": r.candles[-1].ts, "cost": settings().trade_cost_usd,
+            "patterns": stats.pattern_stats(r), "setups": stats.setup_stats(r), "hour_claim": stats.hour_claim(r.candles, TF_SECONDS[tf])}
+
+
+@app.post("/api/candles/import", dependencies=[Depends(heavy)])
+def import_candles(u: Owner, db: Db, tf: Annotated[Tf, Form()], file: Annotated[UploadFile, File()], utc_offset: Annotated[int, Form(ge=-720, le=840)] = 0):
+    raw = file.file.read(MAX_UPLOAD + 1)
+    if len(raw) > MAX_UPLOAD:
+        raise HTTPException(413, "The file is larger than 15 MB. Split it and import the parts.")
+    try:
+        ks = mk.import_csv(tr._text(raw), tf, utc_offset)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    # an import fills holes; it never overwrites candles from the live feed
+    have = set(db.scalars(select(CandleRow.ts).where(CandleRow.tf == tf, CandleRow.source == "twelvedata")))
+    n = mk.store(db, tf, [k for k in ks if k.ts not in have], "csv")
+    db.commit()
+    return {"imported": n, "skipped": len(ks) - n}
+
+
+# --- AI explanations and history ---
+class ExplainIn(BaseModel):
+    tf: Tf
+    until: int | None = Field(default=None, ge=0)
+
+
+def analysis_out(a: Analysis) -> dict:
+    return {"id": a.id, "created_at": a.created_at.isoformat(), "tf": a.tf, "data_ts": a.data_ts, "report": a.report, "explanation": a.explanation}
+
+
+@app.post("/api/analyses", dependencies=[Depends(ai_limit)])
+def explain_now(x: ExplainIn, u: Me, db: Db):
+    rep = report(need(result(db, x.tf, WINDOW, x.until), x.tf))
+    s = settings()
+    reason = None
+    if s.anthropic_api_key:
+        try:
+            mk.bump(db, "claude", s.ai_daily_limit, "Today's limit for Claude explanations is reached. This text is written by fixed rules.")
+        except ProviderError as e:
+            reason = str(e)
+    a = Analysis(user_id=u.id, tf=x.tf, data_ts=rep["data_timestamp"], report=rep, explanation=explain.rule_based(rep, reason) if reason else explain.ask(rep))
+    db.add(a)
+    db.commit()
+    return analysis_out(a)
+
+
+@app.get("/api/analyses")
+def analyses(u: Me, db: Db, before: Annotated[int | None, Query(ge=0)] = None):
+    q = select(Analysis).where(Analysis.user_id == u.id)
+    if before:
+        q = q.where(Analysis.id < before)
+    return [analysis_out(a) for a in db.scalars(q.order_by(Analysis.id.desc()).limit(30))]
+
+
+@app.delete("/api/analyses/{id}")
+def delete_analysis(id: int, u: Me, db: Db):
+    if not db.execute(delete(Analysis).where(Analysis.id == id, Analysis.user_id == u.id)).rowcount:
+        raise HTTPException(404, "That analysis no longer exists.")
+    db.commit()
+    return {"ok": True}
+
+
+# --- chart annotations ---
+class AnnotationIn(BaseModel):
+    tf: Tf
+    kind: Literal["line", "box", "note"]
+    t1: int = Field(ge=0)
+    p1: float = Field(gt=0, lt=100_000)
+    t2: int | None = Field(default=None, ge=0)
+    p2: float | None = Field(default=None, gt=0, lt=100_000)
+    text: str = Field(default="", max_length=200)
+
+    @model_validator(mode="after")
+    def shape(self):
+        if self.kind == "box" and (self.t2 is None or self.p2 is None):
+            raise ValueError("A box needs two corners.")
+        if self.kind == "note" and not self.text.strip():
+            raise ValueError("A note needs text.")
+        return self
+
+
+def ann_out(a: Annotation) -> dict:
+    return {"id": a.id, "tf": a.tf, "kind": a.kind, **a.data}
+
+
+@app.get("/api/annotations/{tf}")
+def annotations(tf: Tf, u: Me, db: Db):
+    return [ann_out(a) for a in db.scalars(select(Annotation).where(Annotation.user_id == u.id, Annotation.tf == tf).order_by(Annotation.id))]
+
+
+@app.post("/api/annotations")
+def add_annotation(x: AnnotationIn, u: Me, db: Db):
+    if db.scalar(select(func.count(Annotation.id)).where(Annotation.user_id == u.id)) >= 500:
+        raise HTTPException(409, "You have 500 drawings. Delete some before adding more.")
+    a = Annotation(user_id=u.id, tf=x.tf, kind=x.kind, data=x.model_dump(exclude={"tf", "kind"}))
+    db.add(a)
+    db.commit()
+    return ann_out(a)
+
+
+@app.delete("/api/annotations/{id}")
+def delete_annotation(id: int, u: Me, db: Db):
+    if not db.execute(delete(Annotation).where(Annotation.id == id, Annotation.user_id == u.id)).rowcount:
+        raise HTTPException(404, "That drawing no longer exists.")
+    db.commit()
+    return {"ok": True}
+
+
+# --- the user's own trades ---
+@app.post("/api/trades/import", dependencies=[Depends(heavy)])
+def import_trades(u: Me, db: Db, file: Annotated[UploadFile, File()], utc_offset: Annotated[int, Form(ge=-720, le=840)] = 0):
+    raw = file.file.read(MAX_UPLOAD + 1)
+    if len(raw) > MAX_UPLOAD:
+        raise HTTPException(413, "The file is larger than 15 MB. Export a shorter period.")
+    try:
+        ts, info = tr.parse(file.filename or "", raw, utc_offset)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    new = 0
+    for t in ts:
+        vals = asdict(t)
+        q = insert(Trade).values(user_id=u.id, note="", **vals)
+        # re-importing the same export corrects trades (for example a wrong time zone) and keeps notes
+        row = db.execute(q.on_conflict_do_update(index_elements=["user_id", "ticket"], set_=vals).returning(Trade.id)).one()
+        new += bool(row)
+    db.commit()
+    return {**info, "saved": new}
+
+
+@app.get("/api/trades")
+def trades(u: Me, db: Db):
+    ts = list(db.scalars(select(Trade).where(Trade.user_id == u.id)))
+    res = {}
+    if ts:
+        for tf in ("5m", "4h", "1h"):
+            if r := result(db, tf, 20000):
+                res[tf] = r
+    return tr.analyse(ts, res)
+
+
+class NoteIn(BaseModel):
+    note: str = Field(max_length=2000)
+
+
+@app.patch("/api/trades/{id}")
+def note_trade(id: int, x: NoteIn, u: Me, db: Db):
+    t = db.get(Trade, id)
+    if not t or t.user_id != u.id:
+        raise HTTPException(404, "That trade no longer exists.")
+    t.note = x.note
+    db.commit()
+    return {"ok": True}
+
+
+@app.delete("/api/trades")
+def clear_trades(u: Me, db: Db):
+    n = db.execute(delete(Trade).where(Trade.user_id == u.id)).rowcount
+    db.commit()
+    return {"deleted": n}
+
+
+@app.post("/api/risk")
+def risk(x: risk_mod.RiskIn, u: Me, db: Db):
+    r = result(db, "5m", WINDOW)
+    return risk_mod.size(x, r.candles[-1].c if r else None, r.atr[-1] if r else None)

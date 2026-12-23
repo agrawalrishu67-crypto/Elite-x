@@ -1,0 +1,59 @@
+# ELITE-X
+
+A private XAUUSD chart-intelligence web app for learning and analysis. It marks the chart by a fixed set of rules, explains what it sees, lets you replay history candle by candle, and measures how often each rule worked.
+
+It never places an order, never predicts the next candle, and never shows a win probability for a setup.
+
+| Page | What it does |
+|---|---|
+| Chart | Candles with patterns, BOS and CHoCH, fair value and inverse gaps, liquidity, Power of 3 phases and setups. Replay, drawings, position size, written explanation |
+| Compare | Four timeframes side by side, with conflicts between them |
+| Learn | Next-candle practice (both scenarios, what would prove each wrong, similar past candles) and lessons on each pattern |
+| Statistics | Every pattern against a baseline and every setup after costs, with uncertainty ranges |
+| My trades | Imports a MetaTrader report or CSV and compares your trades with the rules |
+| History | Saved explanations, each linked to the chart it was written for |
+
+## Run it on your computer
+
+You need [Docker](https://docs.docker.com/get-docker/).
+
+```sh
+cp .env.example .env      # fill in JWT_SECRET, POSTGRES_PASSWORD and TWELVEDATA_API_KEY
+docker compose up -d --build
+```
+
+Open http://localhost:3000 and create the owner account.
+
+No Twelve Data key yet? `docker compose exec api python -m scripts.seed_synthetic` fills the empty database with random candles so you can try the screens. They are not gold prices, and the app says so on every page. The first real prices delete them.
+
+To put it on AWS, follow [docs/DEPLOY_AWS.md](docs/DEPLOY_AWS.md).
+
+## Keys
+
+Keys go only in `.env` on the server. The browser never receives them.
+
+- `TWELVEDATA_API_KEY` supplies prices. The app counts requests and stops at your plan's limit. Twelve Data's basic licences are for personal use, so check their terms before letting other people in.
+- `ANTHROPIC_API_KEY` is optional. Claude (`claude-opus-5-6`) then rewrites the finished report in plain English. It gets the report only, never your trades. If its text contains a number that is not in the report, the app discards it and uses fixed wording. This model requires 30-day data retention at Anthropic. If a safety filter declines a request, Anthropic may answer with a fallback model.
+
+## Develop
+
+```sh
+# API: Python 3.13 and PostgreSQL with databases elitex and elitex_test (user and password elitex)
+cd backend && pip install -r requirements-dev.txt
+export JWT_SECRET=$(openssl rand -hex 32) COOKIE_SECURE=false
+alembic upgrade head && uvicorn app.main:app --reload
+pytest -q && ruff check .
+
+# Web: Node 24
+cd frontend && npm install && npm run dev
+```
+
+API reference: http://localhost:8000/api/docs while the API runs.
+
+## Read more
+
+- [docs/RULES.md](docs/RULES.md): exactly how each pattern and setup is detected
+- [docs/RESEARCH.md](docs/RESEARCH.md): what published evidence says about these methods
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the code fits together
+
+Charts by [TradingView Lightweight Charts](https://github.com/tradingview/lightweight-charts) (Apache 2.0).
