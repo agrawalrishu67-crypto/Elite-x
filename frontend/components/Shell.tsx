@@ -9,7 +9,7 @@ type User = { email: string; role: string };
 const Ctx = createContext<{ user: User; status: Status | null; reloadStatus: () => void } | null>(null);
 export const useApp = () => useContext(Ctx)!;
 
-const NAV = [["/", "Chart"], ["/compare", "Compare"], ["/learn", "Learn"], ["/statistics", "Statistics"], ["/backtest", "Backtest"], ["/risk", "Risk"], ["/trades", "My trades"], ["/history", "History"], ["/settings", "Settings"]];
+const NAV = [["/", "Chart"], ["/compare", "Compare"], ["/learn", "Learn"], ["/statistics", "Statistics"], ["/backtest", "Backtest"], ["/news", "Releases"], ["/risk", "Risk"], ["/trades", "My trades"], ["/history", "History"], ["/settings", "Settings"]];
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname(), router = useRouter();

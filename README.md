@@ -13,6 +13,7 @@ For a direction, Claude and ChatGPT judge the same report separately. If they di
 | Learn | Next-candle practice (both scenarios, what would prove each wrong, similar past candles) and lessons on each pattern |
 | Statistics | Every pattern against a baseline and every setup after costs, with uncertainty ranges |
 | Backtest | Replays the app's own setups over a date range with filters, costs and an out-of-sample split |
+| Releases | What the US Bureau of Labor Statistics and the Federal Reserve have scheduled, and how gold actually moved around the same releases in your own candles. No forecasts |
 | Risk | Your balance and limits, what today and this week have cost, and whether one more trade fits |
 | My trades | Imports a MetaTrader report or CSV and compares your trades with the rules |
 | History | Saved explanations and verdicts, each linked to the chart it was made from |
@@ -63,3 +64,15 @@ API reference: http://localhost:8000/api/docs while the API runs.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the code fits together
 
 Charts by [TradingView Lightweight Charts](https://github.com/tradingview/lightweight-charts) (Apache 2.0).
+
+## The release calendar
+
+Dates come from two official feeds, read directly and stored:
+
+- The BLS news release schedule, `https://www.bls.gov/schedule/news_release/bls.ics`
+- The Federal Reserve's own FOMC calendar page, `https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm`
+
+The server needs outbound access to both. It refetches at most once an hour, and a failed fetch leaves the stored
+calendar in place and says on the page that it may be out of date. No event is ever written by a model, and the app
+does not predict what a release will say. To add a paid headlines provider later, write a function returning
+`list[Event]` and add it to `SOURCES` in `backend/app/news/sources.py`; nothing else changes.

@@ -128,3 +128,19 @@ table caption { text-align: left; padding-bottom: 6px; }
   .page { padding: 20px 14px 56px; } .now { grid-template-columns: 1fr; } .lessons article { grid-template-columns: 110px minmax(0, 1fr); } .login { gap: 20px; align-content: center; } .mark svg { max-height: 26vh; } .login form { max-width: none; } .legend { font-size: 11px; left: 6px; }
 }
 @media (prefers-reduced-motion: no-preference) { .btn, .top nav a { transition: border-color .12s, background-color .12s, color .12s; } }
+
+/* scheduled releases */
+.events { list-style: none; padding: 0; margin: 0; display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.events li { display: grid; grid-template-columns: 11rem 1fr auto; gap: 1rem; align-items: baseline; padding: 0.7rem 0.9rem; background: var(--panel); }
+.events time { color: var(--soft); font-variant-numeric: tabular-nums; }
+.events li[data-weight="high"] span { color: var(--gold-hi); }
+.events li[data-weight="low"] span { color: var(--soft); }
+.events a { white-space: nowrap; }
+.reaction { margin-top: 1.6rem; }
+.reaction h3 { margin-bottom: 0.3rem; }
+td[data-dir="up"] { color: var(--good); }
+td[data-dir="down"] { color: var(--bad); }
+@media (max-width: 720px) {
+  .events li { grid-template-columns: 1fr; gap: 0.2rem; }
+  .events a { white-space: normal; }
+}

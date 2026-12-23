@@ -27,6 +27,9 @@ from .engine.analysis import Result, overlays, report, run
 from .engine.candle import TF_SECONDS
 from .market import service as mk
 from .market.provider import ProviderError
+from .news import reactions as react
+from .news import service as news
+from .news.sources import family
 from .security import Db, Me, Owner, RateLimit
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -422,6 +425,50 @@ def backtest(f: bt.Filters, u: Me, db: Db):
     """Replays the app's own setups over stored candles. It places nothing and changes nothing."""
     r = need(result(db, f.tf, 20000, f.end), f.tf)
     return bt.run(r, f)
+
+
+# --- scheduled releases ---
+AHEAD, BACK = 21 * 86400, 400 * 86400
+
+
+@app.get("/api/news/{tf}")
+def calendar(tf: Tf, u: Me, db: Db, refresh: bool = Query(False)):
+    """What is scheduled, and what gold did around past releases of the same kind.
+
+    Every event carries the body that published it and a link to its own page. Nothing here is a forecast.
+    """
+    problems = news.refresh(db, force=refresh)
+    now = int(time.time())
+    rows = news.load(db, now - BACK, now + AHEAD)
+    stale = news.age(db)
+    upcoming = [r for r in rows if r.ts >= now][:40]
+    past = [r for r in rows if r.ts < now]
+    r = result(db, tf, 20000)
+    groups = []
+    if r is not None:
+        by_family: dict[str, list[tuple[int, str]]] = {}
+        for e in past:
+            if e.importance != "low":
+                by_family.setdefault(family(e.title), []).append((e.ts, e.title))
+        for name, evs in sorted(by_family.items(), key=lambda kv: -len(kv[1])):
+            measured = react.measure(r.candles, tf, evs)
+            groups.append({"family": name, "scheduled": len(evs), **react.summarise(measured, tf), "rows": [asdict(m) for m in measured[-20:]]})
+    return {
+        "upcoming": [{"ts": e.ts, "title": e.title, "source": e.source, "url": e.url, "importance": e.importance} for e in upcoming],
+        "recent": [{"ts": e.ts, "title": e.title, "source": e.source, "url": e.url, "importance": e.importance} for e in reversed(past[-10:])],
+        "reactions": groups,
+        "tf": tf,
+        "checked_seconds_ago": stale,
+        "problems": problems,
+        "candles": None if r is None else {"from": r.candles[0].ts, "to": r.candles[-1].ts, "count": len(r.candles)},
+        "sources": [{"name": "US Bureau of Labor Statistics", "url": "https://www.bls.gov/schedule/news_release/"}, {"name": "US Federal Reserve", "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"}],
+    }
+
+
+@app.delete("/api/news")
+def clear_calendar(_: Owner, db: Db):
+    news.clear(db)
+    return {"ok": True}
 
 
 # --- account risk ---

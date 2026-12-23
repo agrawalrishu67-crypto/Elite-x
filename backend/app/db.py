@@ -56,6 +56,18 @@ class Usage(Base):
     count: Mapped[int] = mapped_column(Integer, default=0)
 
 
+class EventRow(Base):
+    """A scheduled release, as its publisher announced it. Never written by a model."""
+
+    __tablename__ = "events"
+    ts: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    title: Mapped[str] = mapped_column(String(200), primary_key=True)
+    source: Mapped[str] = mapped_column(String(80))
+    url: Mapped[str] = mapped_column(String(300))
+    importance: Mapped[str] = mapped_column(String(6))
+    fetched_at: Mapped[int] = mapped_column(BigInteger, default=0)
+
+
 class Analysis(Base):
     __tablename__ = "analyses"
     id: Mapped[int] = mapped_column(primary_key=True)
