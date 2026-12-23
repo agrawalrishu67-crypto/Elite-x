@@ -4,14 +4,14 @@
 browser ── Caddy (HTTPS) ─┬─ web   Next.js, React, Lightweight Charts
                           └─ api   FastAPI ── PostgreSQL
                                      ├─ Twelve Data (prices)
-                                     └─ Claude API (wording only, optional)
+                                     └─ Claude or OpenAI API (wording only, optional)
 ```
 
 | Folder | Holds |
 |---|---|
 | `backend/app/engine` | Pure functions from closed candles to patterns, structure, gaps, levels, setups, report and statistics. No network, database or clock |
 | `backend/app/market` | Price provider interface, Twelve Data adapter, storage, CSV import, background refresh |
-| `backend/app/ai` | Claude explanation, number check, fixed-wording fallback |
+| `backend/app/ai` | Claude and ChatGPT explanations, number check, fixed-wording fallback |
 | `backend/app/trades.py`, `risk.py` | Trade import and analysis, position size |
 | `backend/app/main.py`, `security.py` | Routes, sessions, limits |
 | `frontend/components/Chart.tsx` | Chart and overlay drawing |
@@ -26,7 +26,7 @@ browser ── Caddy (HTTPS) ─┬─ web   Next.js, React, Lightweight Charts
 
 **Pessimistic fills.** Entry at the next open, cost on every trade, and a candle that touches both stop and target counts as a stop.
 
-**The model does not analyse.** Code produces the report. Claude rephrases it, and unknown numbers cause its text to be discarded.
+**The model does not analyse.** Code produces the report. Claude or ChatGPT rephrases it, and unknown numbers cause its text to be discarded.
 
 ## Security
 

@@ -53,8 +53,10 @@ export type ChartData = { candles: Candle[]; forming: Candle | null; overlays: O
 export type Drawing = { id: number; tf: Tf; kind: "line" | "box" | "note"; t1: number; p1: number; t2: number | null; p2: number | null; text: string };
 export type Explanation = { headline: string; what_happened: string; setup: string; risks: string[]; watch_next: string[]; source: string; notice: string | null };
 export type Analysis = { id: number; created_at: string; tf: Tf; data_ts: number; report: Report; explanation: Explanation };
+export type Provider = "claude" | "chatgpt";
+export const PROVIDER: Record<Provider, string> = { claude: "Claude", chatgpt: "ChatGPT" };
 export type Status = {
-  provider: string | null; ai: boolean; market_open: boolean; credits_used: number; credits_limit: number; sources: string[]; synthetic: boolean;
+  provider: string | null; ai: Provider[]; market_open: boolean; credits_used: number; credits_limit: number; sources: string[]; synthetic: boolean;
   timeframes: { tf: Tf; count: number; first: number; last_close: number }[]; errors: Record<string, string>;
 };
 export type Summary = {

@@ -11,6 +11,7 @@ import re
 from typing import Any
 
 import anthropic
+import openai
 from pydantic import BaseModel, ValidationError
 
 from ..config import settings
@@ -67,10 +68,12 @@ def rule_based(rep: dict, reason: str) -> dict:
     return {**e.model_dump(), "source": "rules", "notice": reason}
 
 
-def ask(rep: dict, client: Any | None = None) -> dict:
+class Unusable(Exception):
+    """The provider gave no explanation we can show. The message says why, in words for the user."""
+
+
+def _claude(facts: str, client: Any | None) -> Explanation:
     s = settings()
-    if not s.anthropic_api_key and client is None:
-        return rule_based(rep, "Written by fixed rules. Add ANTHROPIC_API_KEY for Claude's explanation.")
     client = client or anthropic.Anthropic(api_key=s.anthropic_api_key, timeout=90)
     try:
         r = client.beta.messages.parse(
@@ -81,22 +84,61 @@ def ask(rep: dict, client: Any | None = None) -> dict:
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
             system=SYSTEM,
-            messages=[{"role": "user", "content": "Explain this report.\n\n" + json.dumps(_facts(rep), indent=1)}],
+            messages=[{"role": "user", "content": facts}],
             output_format=Explanation,
         )
-        if r.stop_reason != "end_turn" or r.parsed_output is None:
-            log.warning("explanation stopped: %s", r.stop_reason)
-            return rule_based(rep, "Claude did not return a usable explanation, so this one is written by fixed rules.")
-        e = r.parsed_output
-    except anthropic.AuthenticationError:
-        return rule_based(rep, "The Claude API key was rejected. Check ANTHROPIC_API_KEY. This text is written by fixed rules.")
-    except anthropic.RateLimitError:
-        return rule_based(rep, "Claude is rate limited right now. This text is written by fixed rules.")
-    except (anthropic.APIStatusError, anthropic.APIConnectionError, ValidationError, ValueError) as err:
-        log.warning("explanation failed: %s", type(err).__name__)
-        return rule_based(rep, "Claude could not be reached. This text is written by fixed rules.")
-    extra = unsupported_numbers(e, rep)
-    if extra:
-        log.warning("explanation used numbers outside the report: %s", extra)
-        return rule_based(rep, "Claude's text contained a number that is not in the report, so it was discarded. This text is written by fixed rules.")
-    return {**e.model_dump(), "source": "claude", "notice": None}
+    except anthropic.AuthenticationError as e:
+        raise Unusable("The Claude API key was rejected. Check ANTHROPIC_API_KEY.") from e
+    except anthropic.RateLimitError as e:
+        raise Unusable("Claude is rate limited right now.") from e
+    except (anthropic.APIError, ValidationError, ValueError) as e:
+        raise Unusable("Claude could not be reached or gave an unreadable answer.") from e
+    if r.stop_reason != "end_turn" or r.parsed_output is None:
+        raise Unusable("Claude did not return a usable explanation.")
+    return r.parsed_output
+
+
+def _chatgpt(facts: str, client: Any | None) -> Explanation:
+    s = settings()
+    client = client or openai.OpenAI(api_key=s.openai_api_key, timeout=90)
+    try:
+        r = client.responses.parse(
+            model=s.openai_model,
+            max_output_tokens=8000,
+            instructions=SYSTEM,
+            input=facts,
+            text_format=Explanation,
+            store=False,
+        )
+    except openai.AuthenticationError as e:
+        raise Unusable("The OpenAI API key was rejected. Check OPENAI_API_KEY.") from e
+    except openai.RateLimitError as e:
+        raise Unusable("ChatGPT is rate limited, or the OpenAI account has no credit left.") from e
+    except (openai.OpenAIError, ValidationError, ValueError) as e:
+        raise Unusable("ChatGPT could not be reached or gave an unreadable answer.") from e
+    if r.status != "completed" or r.output_parsed is None:  # a refusal has no parsed output
+        raise Unusable("ChatGPT did not return a usable explanation.")
+    return r.output_parsed
+
+
+PROVIDERS = {"claude": _claude, "chatgpt": _chatgpt}
+NAMES = {"claude": "Claude", "chatgpt": "ChatGPT"}
+
+
+def connected() -> list[str]:
+    s = settings()
+    return [k for k, key in (("claude", s.anthropic_api_key), ("chatgpt", s.openai_api_key)) if key]
+
+
+def ask(rep: dict, provider: str, client: Any | None = None) -> dict:
+    facts = "Explain this report.\n\n" + json.dumps(_facts(rep), indent=1)
+    try:
+        e = PROVIDERS[provider](facts, client)
+        extra = unsupported_numbers(e, rep)
+        if extra:
+            log.warning("%s used numbers outside the report: %s", provider, extra)
+            raise Unusable(f"{NAMES[provider]}'s text contained a number that is not in the report, so it was discarded.")
+    except Unusable as err:
+        log.warning("%s explanation failed: %s", provider, err)
+        return rule_based(rep, f"{err} This text is written by fixed rules.")
+    return {**e.model_dump(), "source": provider, "notice": None}

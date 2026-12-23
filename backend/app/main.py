@@ -169,7 +169,7 @@ def status(u: Me, db: Db):
     errs = {x.tf: x.error for x in db.scalars(select(Sync)) if x.error}
     order = list(TF_SECONDS)
     return {
-        "provider": "Twelve Data" if s.twelvedata_api_key else None, "ai": bool(s.anthropic_api_key), "market_open": mk.market_open(time.time()),
+        "provider": "Twelve Data" if s.twelvedata_api_key else None, "ai": explain.connected(), "market_open": mk.market_open(time.time()),
         "credits_used": mk.used_today(db, "twelvedata"), "credits_limit": s.td_daily_credits,
         "sources": src, "synthetic": "synthetic" in src,
         "timeframes": [{"tf": tf, "count": n, "first": a, "last_close": b + TF_SECONDS[tf]} for tf, n, a, b in sorted(rows, key=lambda r: order.index(r[0]))],
@@ -234,6 +234,7 @@ def import_candles(u: Owner, db: Db, tf: Annotated[Tf, Form()], file: Annotated[
 # --- AI explanations and history ---
 class ExplainIn(BaseModel):
     tf: Tf
+    provider: Literal["claude", "chatgpt"] | None = None
     until: int | None = Field(default=None, ge=0)
 
 
@@ -244,14 +245,20 @@ def analysis_out(a: Analysis) -> dict:
 @app.post("/api/analyses", dependencies=[Depends(ai_limit)])
 def explain_now(x: ExplainIn, u: Me, db: Db):
     rep = report(need(result(db, x.tf, WINDOW, x.until), x.tf))
-    s = settings()
+    ready = explain.connected()
+    provider = x.provider or (ready[0] if ready else None)
     reason = None
-    if s.anthropic_api_key:
+    if provider is None:
+        reason = "Written by fixed rules. Connect Claude or ChatGPT in Settings for a fuller explanation."
+    elif provider not in ready:
+        raise HTTPException(409, f"{explain.NAMES[provider]} is not connected. Add its API key on the server.")
+    else:
         try:
-            mk.bump(db, "claude", s.ai_daily_limit, "Today's limit for Claude explanations is reached. This text is written by fixed rules.")
+            mk.bump(db, provider, settings().ai_daily_limit, f"Today's limit for {explain.NAMES[provider]} explanations is reached. This text is written by fixed rules.")
         except ProviderError as e:
             reason = str(e)
-    a = Analysis(user_id=u.id, tf=x.tf, data_ts=rep["data_timestamp"], report=rep, explanation=explain.rule_based(rep, reason) if reason else explain.ask(rep))
+    written = explain.rule_based(rep, reason) if reason else explain.ask(rep, provider)
+    a = Analysis(user_id=u.id, tf=x.tf, data_ts=rep["data_timestamp"], report=rep, explanation=written)
     db.add(a)
     db.commit()
     return analysis_out(a)

@@ -38,7 +38,10 @@ export default function Settings() {
         </form>
         {msg && <p role="status">{msg}</p>}{err && <Problem text={err} />}
       </section>}
-      {s && <section><h2>Claude explanations</h2><p>{s.ai ? "Claude is connected. It receives the finished report only, never your trades or account details." : "Claude is not connected, so explanations use fixed wording. Add ANTHROPIC_API_KEY to the server's .env file and restart the server."}</p></section>}
+      {s && <section><h2>AI explanations</h2>
+        <p>{s.ai.includes("claude") ? "Claude is connected." : "Claude is not connected. Add ANTHROPIC_API_KEY to the server's .env file and restart the server."}</p>
+        <p>{s.ai.includes("chatgpt") ? "ChatGPT is connected." : "ChatGPT is not connected. Add OPENAI_API_KEY to the server's .env file and restart the server."}</p>
+        <p className="muted">With both connected, choose one beside Explain this chart. They receive the finished report only, never your trades or account details.</p></section>}
       <section><h2>Account</h2><p>Signed in as {user.email}.</p>
         <button type="button" className="btn" onClick={async () => { try { await api("auth/logout", { method: "POST" }); router.replace("/login"); } catch (e) { setErr((e as ApiError).message); } }}>Sign out everywhere</button></section>
     </main>

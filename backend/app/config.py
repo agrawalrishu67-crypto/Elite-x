@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     td_minute_credits: int = 8
     anthropic_api_key: str = ""
     anthropic_model: str = "claude-opus-5-6"
+    openai_api_key: str = ""
+    openai_model: str = "gpt-6.2-sol"
     ai_daily_limit: int = 50
     trade_cost_usd: float = 0.30
     poll: bool = True

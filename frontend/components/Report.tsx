@@ -1,5 +1,5 @@
 "use client";
-import { price, type Explanation, type Report } from "@/lib/api";
+import { price, PROVIDER, type Provider, type Explanation, type Report } from "@/lib/api";
 
 const ENTRY: Record<string, string> = { candlestick: "candlestick entry", fvg: "fair value gap entry", ifvg: "inverse gap entry", fibonacci: "golden zone entry", retest: "retest entry", fake_breakout: "fake breakout entry" };
 
@@ -45,7 +45,7 @@ export function Explained({ e }: { e: Explanation }) {
       <p>{e.setup}</p>
       {e.risks.length > 0 && <><h4>Risks</h4><ul>{e.risks.map((x) => <li key={x}>{x}</li>)}</ul></>}
       {e.watch_next.length > 0 && <><h4>Watch next</h4><ul>{e.watch_next.map((x) => <li key={x}>{x}</li>)}</ul></>}
-      <p className="muted small">{e.source === "claude" ? "Written by Claude from the measured report. Every number was checked against it." : e.notice}</p>
+      <p className="muted small">{e.source !== "rules" ? `Written by ${PROVIDER[e.source as Provider] ?? e.source} from the measured report. Every number was checked against it.` : e.notice}</p>
     </div>
   );
 }

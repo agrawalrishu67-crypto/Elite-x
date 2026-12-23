@@ -2,7 +2,7 @@ import os
 
 os.environ.update(
     DATABASE_URL=os.environ.get("TEST_DATABASE_URL", "postgresql+psycopg://elitex:elitex@localhost:5432/elitex_test"),
-    JWT_SECRET="test-secret-test-secret-test-secret-00", COOKIE_SECURE="false", SETUP_CODE="", TWELVEDATA_API_KEY="", ANTHROPIC_API_KEY="", POLL="false",
+    JWT_SECRET="test-secret-test-secret-test-secret-00", COOKIE_SECURE="false", SETUP_CODE="", TWELVEDATA_API_KEY="", ANTHROPIC_API_KEY="", OPENAI_API_KEY="", POLL="false",
 )
 
 import pytest

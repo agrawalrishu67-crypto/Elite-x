@@ -6,7 +6,7 @@ import { PositionSize } from "@/components/PositionSize";
 import { Details, Explained, Verdict } from "@/components/Report";
 import { useApp } from "@/components/Shell";
 import { Check, Problem, TfPicker } from "@/components/ui";
-import { api, ApiError, SECONDS, TIMEFRAMES, when, type Analysis, type ChartData, type Drawing, type Tf } from "@/lib/api";
+import { api, ApiError, PROVIDER, SECONDS, TIMEFRAMES, when, type Analysis, type ChartData, type Drawing, type Provider, type Tf } from "@/lib/api";
 import { useData } from "@/lib/useData";
 
 const LAYERS: [keyof Layers, string][] = [["setups", "Setups with stop and target"], ["po3", "Power of 3 phases"], ["structure", "BOS and CHoCH"], ["gaps", "Fair value gaps"], ["inverse", "Inverse gaps"], ["liquidity", "Liquidity zones"], ["swings", "Swing labels"]];
@@ -28,7 +28,7 @@ export function Workspace() {
   const [note, setNote] = useState<Point | null>(null);
   const [noteText, setNoteText] = useState("");
   const [playing, setPlaying] = useState(false), [speed, setSpeed] = useState(1000);
-  const [said, setSaid] = useState<Analysis | null>(null), [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null);
+  const [said, setSaid] = useState<Analysis | null>(null), [writer, setWriter] = useState<Provider | null>(null), [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null);
   const handle = useRef<ChartHandle | null>(null), cursor = useRef<Record<string, number>>({});
 
   const { data, loadedPath, error, loading, reload } = useData<ChartData>(`chart/${tf}${until ? `?until=${until}` : ""}`, until ? undefined : 60_000);
@@ -86,7 +86,7 @@ export function Workspace() {
   }
   async function explain() {
     setBusy(true); setErr(null);
-    try { setSaid(await api<Analysis>("analyses", { json: { tf, until } })); } catch (e) { setErr((e as ApiError).message); }
+    try { setSaid(await api<Analysis>("analyses", { json: { tf, until, provider: writer ?? status?.ai[0] ?? null } })); } catch (e) { setErr((e as ApiError).message); }
     setBusy(false);
   }
 
@@ -155,9 +155,10 @@ export function Workspace() {
         {shown && <>
           <p className="muted small">{loadedPath?.includes("until=") ? "Replay, as it stood at" : "Closed candles up to"} {when(shown.report.data_timestamp)}</p>
           <Verdict r={shown.report} />
+          {status && status.ai.length > 1 && <div className="seg" role="group" aria-label="Written by">{status.ai.map((a) => <button key={a} type="button" aria-pressed={a === (writer ?? status.ai[0])} onClick={() => setWriter(a)}>{PROVIDER[a]}</button>)}</div>}
           <button type="button" className="btn gold wide" onClick={explain} disabled={busy}>{busy ? "Writing the explanation" : "Explain this chart"}</button>
           {err && <p className="error" role="alert">{err}</p>}
-          {said ? <div role="status"><Explained e={said.explanation} /></div> : status && !status.ai && <p className="muted small">Claude is not connected, so explanations use fixed wording.</p>}
+          {said ? <div role="status"><Explained e={said.explanation} /></div> : status && !status.ai.length && <p className="muted small">No AI is connected, so explanations use fixed wording. Settings shows how to connect Claude or ChatGPT.</p>}
           <Details r={shown.report} />
           <PositionSize r={shown.report} />
           <p className="muted small">Analysis and education only. A setup means the lecture rules matched; it is not a win probability. Measured results are in Statistics.</p>

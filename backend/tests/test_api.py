@@ -4,6 +4,8 @@ from types import SimpleNamespace
 
 import anthropic
 import httpx
+import httpx2
+import openai
 import pytest
 
 from app.ai import explain
@@ -133,22 +135,52 @@ def test_daily_limit_stops_spending(db):
     assert mk.used_today(db, "x") == 3
 
 
-def reply(text=None, stop="end_turn", raises=None):
+def reply(provider, text=None, ok=True, raises=None):
+    """A stand-in client that answers in the shape of the real SDK."""
+    out = explain.Explanation(headline=text, what_happened="", setup="", risks=[], watch_next=[]) if text else None
+
     def call(**kw):
-        json.dumps(kw["messages"])
+        assert "confidence" not in str(kw.get("messages") or kw["input"])
         if raises:
             raise raises
-        out = explain.Explanation(headline=text, what_happened="", setup="", risks=[], watch_next=[]) if text else None
-        return SimpleNamespace(stop_reason=stop, parsed_output=out)
-    return SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(parse=call)))
+        return SimpleNamespace(stop_reason="end_turn" if ok else "refusal", parsed_output=out, status="completed" if ok else "incomplete", output_parsed=out)
+    end = SimpleNamespace(parse=call)
+    return SimpleNamespace(beta=SimpleNamespace(messages=end)) if provider == "claude" else SimpleNamespace(responses=end)
 
 
-def test_explanations_are_checked():
+@pytest.mark.parametrize(("provider", "sdk"), [("claude", anthropic), ("chatgpt", openai)])
+def test_explanations_are_checked(provider, sdk):
     rep = report(run(walk(900), "5m"))
-    good = explain.ask(rep, reply(f"Price closed at {rep['price']}."))
-    assert good["source"] == "claude"
-    bad = explain.ask(rep, reply("Gold will reach 9999.99."))
+    good = explain.ask(rep, provider, reply(provider, f"Price closed at {rep['price']}."))
+    assert good["source"] == provider
+    bad = explain.ask(rep, provider, reply(provider, "Gold will reach 9999.99."))
     assert bad["source"] == "rules" and "discarded" in bad["notice"]
-    assert explain.ask(rep, reply(stop="refusal"))["source"] == "rules"
-    req = httpx.Request("POST", "https://api.anthropic.com")
-    assert explain.ask(rep, reply(raises=anthropic.APIConnectionError(request=req)))["source"] == "rules"
+    assert explain.ask(rep, provider, reply(provider, ok=False))["source"] == "rules"
+    lost = sdk.APIConnectionError(request=httpx.Request("POST", "https://example.com"))
+    assert explain.ask(rep, provider, reply(provider, raises=lost))["source"] == "rules"
+
+
+@pytest.mark.parametrize("provider", ["claude", "chatgpt"])
+def test_real_sdk_request_shape(provider):
+    """Runs the real SDK against a fake server, so a wrong parameter name fails here."""
+    web = httpx2 if provider == "claude" else httpx  # each SDK insists on its own
+    rep, sent = report(run(walk(900), "5m")), {}
+    text = json.dumps({"headline": "Fine", "what_happened": "", "setup": "", "risks": [], "watch_next": []})
+
+    def server(req):
+        sent.update(json.loads(req.content))
+        if provider == "claude":
+            return web.Response(200, json={"id": "m", "type": "message", "role": "assistant", "model": "x", "content": [{"type": "text", "text": text}],
+                                             "stop_reason": "end_turn", "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}})
+        return web.Response(200, json={"id": "r", "object": "response", "created_at": 1, "status": "completed", "model": "x", "parallel_tool_calls": True, "tool_choice": "auto", "tools": [],
+                                         "output": [{"id": "o", "type": "message", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": text, "annotations": []}]}]})
+    http = web.Client(transport=web.MockTransport(server))
+    client = (anthropic.Anthropic if provider == "claude" else openai.OpenAI)(api_key="test", http_client=http)
+    assert explain.ask(rep, provider, client)["headline"] == "Fine"
+    assert sent["model"] == ("claude-opus-5-6" if provider == "claude" else "gpt-6.2-sol")
+    assert provider == "claude" or (sent["store"] is False and sent["text"]["format"]["strict"])
+
+
+def test_unconnected_provider_is_refused(filled):
+    r = filled.post("/api/analyses", json={"tf": "5m", "provider": "chatgpt"})
+    assert r.status_code == 409 and "not connected" in r.json()["detail"]

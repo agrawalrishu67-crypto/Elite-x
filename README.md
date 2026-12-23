@@ -33,7 +33,9 @@ To put it on AWS, follow [docs/DEPLOY_AWS.md](docs/DEPLOY_AWS.md).
 Keys go only in `.env` on the server. The browser never receives them.
 
 - `TWELVEDATA_API_KEY` supplies prices. The app counts requests and stops at your plan's limit. Twelve Data's basic licences are for personal use, so check their terms before letting other people in.
-- `ANTHROPIC_API_KEY` is optional. Claude (`claude-opus-5-6`) then rewrites the finished report in plain English. It gets the report only, never your trades. If its text contains a number that is not in the report, the app discards it and uses fixed wording. This model requires 30-day data retention at Anthropic. If a safety filter declines a request, Anthropic may answer with a fallback model.
+- `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` are optional. Claude (`claude-opus-5-6`) or ChatGPT (`gpt-6.2-sol`) then rewrites the finished report in plain English. Connect both and you choose on the chart. They get the report only, never your trades. If the text contains a number that is not in the report, the app discards it and uses fixed wording.
+  - Claude: this model requires 30-day data retention at Anthropic. If a safety filter declines a request, Anthropic may answer with a fallback model.
+  - ChatGPT: this uses the OpenAI API, which is billed apart from a ChatGPT subscription. Requests are sent with storage off. Change the model with `OPENAI_MODEL`.
 
 ## Develop
 
