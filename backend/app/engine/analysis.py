@@ -10,6 +10,9 @@ from .breakout import find_breakouts
 from .candle import TF_SECONDS, Candle, atr
 from .gaps import Gap, InverseGap, find_gaps, find_inverse
 from .liquidity import Level, find_levels
+from .order_blocks import OrderBlock
+from .order_blocks import find as find_blocks
+from .order_blocks import live as live_blocks
 from .power_of_3 import Range, find_entries, find_ranges
 from .setups import PIP, Setup, settle
 from .structure import Structure, analyse
@@ -29,6 +32,7 @@ class Result:
     gaps: list[Gap]
     inverse: list[InverseGap]
     levels: list[Level]
+    blocks: list[OrderBlock]
     ranges: list[Range]
     setups: list[Setup]
     formations: list[form.Formation]
@@ -41,6 +45,7 @@ def run(cs: Sequence[Candle], tf: str, cost: float = DEFAULT_COST) -> Result:
     gaps = find_gaps(cs, a)
     inv = find_inverse(cs, gaps)
     lv = find_levels(cs, a, TF_SECONDS[tf])
+    obs = find_blocks(cs, a, gaps)
     rs = find_ranges(cs, a, lv)
     for r in rs:
         find_entries(cs, a, r, ps, gaps, inv, lv)
@@ -48,7 +53,7 @@ def run(cs: Sequence[Candle], tf: str, cost: float = DEFAULT_COST) -> Result:
     for s in setups:
         settle(cs, s, cost)
     setups.sort(key=lambda s: s.known)
-    return Result(cs, tf, a, st, ps, gaps, inv, lv, rs, setups, form.find(cs, a))
+    return Result(cs, tf, a, st, ps, gaps, inv, lv, obs, rs, setups, form.find(cs, a))
 
 
 def _zone_position(cs: Sequence[Candle], st: Structure) -> dict | None:
@@ -123,6 +128,11 @@ def report(r: Result) -> dict:
         gap += f" An untouched {'bullish' if v.direction > 0 else 'bearish'} inverse gap sits at {v.bottom:.2f} to {v.top:.2f}, at the {v.location} of the recent range."
         if not v.well_placed:
             gap += " The lectures do not trade inverse gaps in that position."
+
+    near_obs = live_blocks(r.blocks, last.c, 3)
+    if near_obs:
+        gap += " " + " ".join(
+            f"{'Bullish' if o.direction > 0 else 'Bearish'} order block {o.bottom:.2f} to {o.top:.2f} ({o.status})." for o in near_obs)
 
     confirm, invalid, against = [], [], []
     if s:
@@ -199,6 +209,9 @@ def overlays(r: Result, since: int = 0) -> dict:
                           "to": ts(v.invalid), "location": v.location, "well_placed": v.well_placed,
                           "status": "failed" if v.invalid is not None else "tapped" if v.tapped is not None else "fresh"}
                          for v in r.inverse if v.known >= since],
+        "order_blocks": [{"direction": o.direction, "top": round(o.top, 2), "bottom": round(o.bottom, 2), "body_top": round(o.body_top, 2),
+                          "body_bottom": round(o.body_bottom, 2), "from": ts(o.i), "known": ts(o.known), "to": ts(o.broken), "status": o.status}
+                         for o in r.blocks if o.known >= since],
         "liquidity": [{"kind": x.kind, "side": x.side, "price": round(x.price, 2), "from": ts(x.i), "known": ts(x.known), "to": ts(x.resolved), "status": x.status}
                       for x in r.levels if x.known >= since],
         "ranges": [{"start": ts(g.start), "end": ts(g.end), "high": g.high, "low": g.low, "phase": g.phase, "swept_side": g.swept_side,

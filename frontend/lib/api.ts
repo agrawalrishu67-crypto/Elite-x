@@ -46,6 +46,7 @@ export type Overlays = {
   swings: { label: string; at: number; price: number; known: number }[];
   gaps: Zone[];
   inverse_gaps: (Zone & { location: string; well_placed: boolean })[];
+  order_blocks: (Zone & { body_top: number; body_bottom: number })[];
   liquidity: { kind: string; side: number; price: number; from: number; known: number; to: number | null; status: string }[];
   ranges: { start: number; end: number; high: number; low: number; phase: string; swept_side: number; manipulation: number | null; extreme_at: number | null; extreme: number | null; reclaim: number | null }[];
   formations: { name: string; label: string; direction: number; state: "forming" | "confirmed" | "failed" | "expired";

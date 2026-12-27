@@ -7,7 +7,7 @@ import {
 import { useEffect, useRef } from "react";
 import type { Candle, ChartData, Drawing, Tf } from "@/lib/api";
 
-export type Layers = { structure: boolean; swings: boolean; gaps: boolean; inverse: boolean; liquidity: boolean; po3: boolean; setups: boolean; formations: boolean; past: boolean };
+export type Layers = { blocks: boolean; structure: boolean; swings: boolean; gaps: boolean; inverse: boolean; liquidity: boolean; po3: boolean; setups: boolean; formations: boolean; past: boolean };
 export type Point = { ts: number; price: number };
 export type Tool = "line" | "box" | "note" | "pick" | null;
 
@@ -131,6 +131,14 @@ function shapesFor(d: ChartData, on: Layers, drawings: Drawing[], pending: Point
   if (on.gaps) {
     const l = on.past ? o.gaps : o.gaps.filter((g) => g.status === "open" || g.status === "tapped").slice(-8);
     for (const g of l) out.push({ i1: idx(g.from), i2: opt(g.to), p1: g.top, p2: g.bottom, color: g.direction > 0 ? GOLD : BONE, fill: 0.15, width: 0, label: `${g.direction > 0 ? "Bullish" : "Bearish"} FVG`, at: g.to ? "start" : "end" });
+  }
+  if (on.blocks) {
+    const l = on.past ? o.order_blocks : o.order_blocks.filter((b) => b.status !== "broken").slice(-6);
+    for (const b of l) {
+      const colour = b.direction > 0 ? GOLD : BONE;
+      out.push({ i1: idx(b.from), i2: opt(b.to), p1: b.top, p2: b.bottom, color: colour, fill: b.status === "fresh" ? 0.2 : 0.1, dash: [1, 2],
+                 label: `${b.direction > 0 ? "Bullish" : "Bearish"} OB${b.status === "tapped" ? ", tapped" : ""}`, at: "end", below: b.direction < 0 });
+    }
   }
   if (on.liquidity) {
     const name = (x: { kind: string; side: number }) => x.kind === "previous_day" ? `Previous day ${x.side > 0 ? "high" : "low"}` : x.kind === "equal" ? `Equal ${x.side > 0 ? "highs" : "lows"}` : x.side > 0 ? "Buy-side liquidity" : "Sell-side liquidity";

@@ -7,7 +7,7 @@ import { TIMEFRAMES, price, when, type ChartData, type Tf } from "@/lib/api";
 import { useData } from "@/lib/useData";
 
 type Multi = { bias: string; summary: string; conflicts: string[]; rows: { timeframe: Tf; role: string; bias: string; phase: string; status: string; zone: string | null; price: number; atr: number; closed_at: number }[] };
-const LAYERS: Layers = { formations: false, setups: true, po3: false, structure: true, gaps: true, inverse: false, liquidity: false, swings: false, past: false };
+const LAYERS: Layers = { blocks: false, formations: false, setups: true, po3: false, structure: true, gaps: true, inverse: false, liquidity: false, swings: false, past: false };
 const NONE = new Set<string>();
 const PHASE: Record<string, string> = { none: "None", accumulation: "Accumulation", manipulation: "Manipulation", distribution: "Distribution" };
 

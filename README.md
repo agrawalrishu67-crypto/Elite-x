@@ -9,7 +9,7 @@ For a direction, Claude and ChatGPT judge the same report separately. If they di
 | Page | What it does |
 |---|---|
 | Trade | A summary of the same reading in words: the candle forming now, the price action behind it, and buy, sell or wait with entry, stop, targets and size. Nothing is placed for you |
-| Chart | The main screen. Candles with chart patterns, candle patterns, BOS and CHoCH, fair value and inverse gaps, liquidity, Power of 3 phases and setups. Replay, drawings, position size, written explanation, and a buy, sell or wait verdict from two models |
+| Chart | The main screen. Candles with chart patterns, candle patterns, order blocks, BOS and CHoCH, fair value and inverse gaps, liquidity, Power of 3 phases and setups. Replay, drawings, position size, written explanation, and a buy, sell or wait verdict from two models |
 | Compare | Four timeframes side by side, with conflicts between them |
 | Learn | Next-candle practice (both scenarios, what would prove each wrong, similar past candles) and lessons on each pattern |
 | Statistics | Every pattern against a baseline and every setup after costs, with uncertainty ranges |
@@ -77,6 +77,13 @@ The server needs outbound access to both. It refetches at most once an hour, and
 calendar in place and says on the page that it may be out of date. No event is ever written by a model, and the app
 does not predict what a release will say. To add a paid headlines provider later, write a function returning
 `list[Event]` and add it to `SOURCES` in `backend/app/news/sources.py`; nothing else changes.
+
+## Order blocks
+
+The last candle against a move, where that move both displaces price and leaves a fair value gap
+behind it. The zone is that candle's full range and it is known only at the candle that finished the
+move. Each zone is then fresh, tapped once price returns to it, or broken once a candle closes
+through its far side. A zone is a place where price reacted before, not a promise that it will again.
 
 ## Chart patterns
 

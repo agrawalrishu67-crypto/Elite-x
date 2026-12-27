@@ -10,9 +10,9 @@ import { Check, Problem, TfPicker } from "@/components/ui";
 import { api, ApiError, PROVIDER, SECONDS, TIMEFRAMES, when, type Analysis, type ChartData, type Drawing, type Provider, type Tf } from "@/lib/api";
 import { useData } from "@/lib/useData";
 
-const LAYERS: [keyof Layers, string][] = [["formations", "Chart patterns"], ["setups", "Setups with stop and target"], ["po3", "Power of 3 phases"], ["structure", "BOS and CHoCH"], ["gaps", "Fair value gaps"], ["inverse", "Inverse gaps"], ["liquidity", "Liquidity zones"], ["swings", "Swing labels"]];
+const LAYERS: [keyof Layers, string][] = [["formations", "Chart patterns"], ["setups", "Setups with stop and target"], ["blocks", "Order blocks"], ["po3", "Power of 3 phases"], ["structure", "BOS and CHoCH"], ["gaps", "Fair value gaps"], ["inverse", "Inverse gaps"], ["liquidity", "Liquidity zones"], ["swings", "Swing labels"]];
 export const PATTERNS: [string, string][] = [["bullish_engulfing", "Bullish engulfing"], ["bearish_engulfing", "Bearish engulfing"], ["hammer", "Hammer"], ["shooting_star", "Shooting star"], ["morning_star", "Morning star"], ["evening_star", "Evening star"], ["bullish_pin", "Bullish pin bar"], ["bearish_pin", "Bearish pin bar"], ["bullish_marubozu", "Bullish marubozu"], ["bearish_marubozu", "Bearish marubozu"], ["doji", "Doji"]];
-const START: Layers = { formations: true, setups: true, po3: true, structure: true, gaps: true, inverse: false, liquidity: true, swings: false, past: false };
+const START: Layers = { blocks: true, formations: true, setups: true, po3: true, structure: true, gaps: true, inverse: false, liquidity: true, swings: false, past: false };
 
 const isTf = (x: string | null): x is Tf => !!x && (TIMEFRAMES as readonly string[]).includes(x);
 const local = (ts: number) => { const d = new Date(ts * 1000); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
