@@ -10,9 +10,9 @@ import { Check, Problem, TfPicker } from "@/components/ui";
 import { api, ApiError, PROVIDER, SECONDS, TIMEFRAMES, when, type Analysis, type ChartData, type Drawing, type Provider, type Tf } from "@/lib/api";
 import { useData } from "@/lib/useData";
 
-const LAYERS: [keyof Layers, string][] = [["setups", "Setups with stop and target"], ["po3", "Power of 3 phases"], ["structure", "BOS and CHoCH"], ["gaps", "Fair value gaps"], ["inverse", "Inverse gaps"], ["liquidity", "Liquidity zones"], ["swings", "Swing labels"]];
+const LAYERS: [keyof Layers, string][] = [["formations", "Chart patterns"], ["setups", "Setups with stop and target"], ["po3", "Power of 3 phases"], ["structure", "BOS and CHoCH"], ["gaps", "Fair value gaps"], ["inverse", "Inverse gaps"], ["liquidity", "Liquidity zones"], ["swings", "Swing labels"]];
 export const PATTERNS: [string, string][] = [["bullish_engulfing", "Bullish engulfing"], ["bearish_engulfing", "Bearish engulfing"], ["hammer", "Hammer"], ["shooting_star", "Shooting star"], ["morning_star", "Morning star"], ["evening_star", "Evening star"], ["bullish_pin", "Bullish pin bar"], ["bearish_pin", "Bearish pin bar"], ["bullish_marubozu", "Bullish marubozu"], ["bearish_marubozu", "Bearish marubozu"], ["doji", "Doji"]];
-const START: Layers = { setups: true, po3: true, structure: true, gaps: true, inverse: false, liquidity: true, swings: false, past: false };
+const START: Layers = { formations: true, setups: true, po3: true, structure: true, gaps: true, inverse: false, liquidity: true, swings: false, past: false };
 
 const isTf = (x: string | null): x is Tf => !!x && (TIMEFRAMES as readonly string[]).includes(x);
 const local = (ts: number) => { const d = new Date(ts * 1000); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
@@ -72,6 +72,13 @@ export function Workspace() {
   }
   const pick = (t: Tool) => { setPending(null); setNote(null); setTool(tool === t ? null : t); };
 
+  const live = useMemo(() => {
+    const fs = shown?.overlays.formations ?? [];
+    const last = shown?.candles.at(-1)?.ts ?? 0;
+    const fresh = last - SECONDS[tf] * 30;
+    return fs.filter((f) => f.state === "forming" || (f.to ?? 0) >= fresh).slice(-10).reverse();
+  }, [shown, tf]);
+
   const counts = useMemo(() => {
     const m: Record<string, number[]> = {};
     for (const p of shown?.overlays.patterns ?? []) (m[p.name] ??= []).push(p.known);
@@ -97,6 +104,16 @@ export function Workspace() {
         <details open className="group"><summary>Show on chart</summary>
           {LAYERS.map(([k, l]) => <Check key={k} checked={layers[k]} onChange={(v) => setLayers({ ...layers, [k]: v })}>{l}</Check>)}
           <Check checked={layers.past} onChange={(v) => setLayers({ ...layers, past: v })}>Include finished ones</Check>
+        </details>
+        <details open className="group"><summary>Chart patterns on screen</summary>
+          {!live.length && <p className="muted small">Nothing is forming or has settled in the last candles.</p>}
+          {live.map((f) => (
+            <div key={`${f.name}${f.known}`} className="prow">
+              <button type="button" className="link ellipsis" title={`Go to the ${f.label.toLowerCase()}`} onClick={() => handle.current?.goTo(f.to ?? f.known)}>{f.label}</button>
+              <span className={`state ${f.state}`}>{f.state === "forming" ? "forming" : f.state === "confirmed" ? (f.direction > 0 ? "broke up" : "broke down") : f.state}</span>
+            </div>
+          ))}
+          <p className="muted small">A shape counts as confirmed only when a candle closes through its line. Until then it is just a shape.</p>
         </details>
         <details open className="group"><summary>Candle patterns</summary>
           {PATTERNS.map(([k, l]) => (

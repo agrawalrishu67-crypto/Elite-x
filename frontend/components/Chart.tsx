@@ -7,14 +7,14 @@ import {
 import { useEffect, useRef } from "react";
 import type { Candle, ChartData, Drawing, Tf } from "@/lib/api";
 
-export type Layers = { structure: boolean; swings: boolean; gaps: boolean; inverse: boolean; liquidity: boolean; po3: boolean; setups: boolean; past: boolean };
+export type Layers = { structure: boolean; swings: boolean; gaps: boolean; inverse: boolean; liquidity: boolean; po3: boolean; setups: boolean; formations: boolean; past: boolean };
 export type Point = { ts: number; price: number };
 export type Tool = "line" | "box" | "note" | "pick" | null;
 
 const GOLD = "#d4a63a", BONE = "#a9a498", IVORY = "#efe9dc", GOOD = "#4fae8c", BAD = "#cf6a4c";
 const rgba = (hex: string, a: number) => `rgba(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(",")},${a})`;
 
-type Shape = { i1: number; i2: number | null; p1: number; p2?: number; color: string; fill?: number; dash?: number[]; width?: number; label?: string; at?: "start" | "end" | "middle"; below?: boolean; dy?: number };
+type Shape = { i1: number; i2: number | null; p1: number; p2?: number; poly?: [number, number][]; color: string; fill?: number; dash?: number[]; width?: number; label?: string; at?: "start" | "end" | "middle"; below?: boolean; dy?: number };
 
 /** Draws zones, lines and labels in candle-index space, so they follow zooming and scrolling. */
 class Overlay implements ISeriesPrimitive<Time> {
@@ -40,7 +40,19 @@ class Overlay implements ISeriesPrimitive<Time> {
           c.lineWidth = s.width ?? 1;
           c.strokeStyle = s.color;
           let ly = y1 + (s.below ? 1 : -1) * (s.dy ?? 9);
-          if (s.p2 !== undefined) {
+          if (s.poly) {
+            if (z === "bottom") {
+              c.beginPath();
+              s.poly.forEach(([i, p], n) => {
+                const x = ts.logicalToCoordinate(i as Logical), y = se.priceToCoordinate(p);
+                if (x == null || y == null) return;
+                if (n === 0) c.moveTo(x, y); else c.lineTo(x, y);
+              });
+              c.stroke();
+            }
+            const endY = se.priceToCoordinate(s.poly[s.poly.length - 1][1]);
+            ly = (endY ?? y1) + (s.below ? 1 : -1) * (s.dy ?? 9);
+          } else if (s.p2 !== undefined) {
             const y2 = se.priceToCoordinate(s.p2);
             if (y2 == null) continue;
             const top = Math.min(y1, y2), h = Math.max(1, Math.abs(y2 - y1));
@@ -54,7 +66,8 @@ class Overlay implements ISeriesPrimitive<Time> {
           }
           if (z === "top" && s.label) {
             const w = c.measureText(s.label).width;
-            const lx = s.at === "end" ? x2 - w - 6 : s.at === "middle" ? (x1 + x2 - w) / 2 : x1 + 5;
+            const px = s.poly ? ts.logicalToCoordinate(s.poly[s.poly.length - 1][0] as Logical) : null;
+            const lx = px != null ? px - w / 2 : s.at === "end" ? x2 - w - 6 : s.at === "middle" ? (x1 + x2 - w) / 2 : x1 + 5;
             const box: [number, number, number, number] = [lx - 3, ly - 7, lx + w + 3, ly + 7];
             if (lx < 0 || lx + w > m.width || placed.some((q) => box[0] < q[2] && box[2] > q[0] && box[1] < q[3] && box[3] > q[1])) continue;
             placed.push(box);
@@ -125,6 +138,23 @@ function shapesFor(d: ChartData, on: Layers, drawings: Drawing[], pending: Point
     const near = (side: number) => o.liquidity.filter((x) => x.status === "intact" && x.side === side && side * (x.price - last) > 0).sort((a, b) => Math.abs(a.price - last) - Math.abs(b.price - last)).slice(0, 4);
     const l = on.past ? o.liquidity : [...near(1), ...near(-1), ...o.liquidity.filter((x) => x.status === "swept").slice(-3)];
     for (const x of l) out.push({ i1: idx(x.from), i2: opt(x.to), p1: x.price, color: x.status === "intact" ? "#cfc8b8" : "#7d786d", dash: [2, 3], label: x.status === "swept" ? "Swept" : name(x), at: x.to ? "end" : "end", below: x.side < 0 });
+  }
+  if (on.formations) {
+    const list = on.past ? o.formations : o.formations.filter((f) => f.state === "forming" || (f.to ?? 0) >= recent);
+    for (const f of list.slice(-14)) {
+      const colour = f.state === "forming" ? GOLD : f.state === "confirmed" ? (f.direction > 0 ? GOOD : BAD) : "#6f6a60";
+      const dash = f.state === "forming" ? [5, 3] : f.state === "confirmed" ? [] : [2, 4];
+      const pts = f.points.map((p) => [idx(p.at), p.price] as [number, number]);
+      const endI = opt(f.to) ?? n - 1;
+      if (pts.length > 2) out.push({ i1: pts[0][0], i2: pts.at(-1)![0], p1: pts[0][1], poly: pts, color: colour, dash, width: 1.5 });
+      out.push({
+        i1: idx(f.line.from.at), i2: endI, p1: f.line.from.price,
+        poly: [[idx(f.line.from.at), f.line.from.price], [endI, f.line.to.price]],
+        color: colour, dash: f.state === "confirmed" ? [] : [4, 3], width: 1.5,
+        label: `${f.label}${f.state === "forming" ? "" : f.state === "confirmed" ? " confirmed" : f.state === "failed" ? " failed" : " expired"}`,
+        below: f.direction < 0,
+      });
+    }
   }
   if (on.swings) for (const s of o.swings.slice(-60)) out.push({ i1: idx(s.at), i2: idx(s.at), p1: s.price, color: BONE, width: 0.01, label: s.label, at: "middle", below: s.label.endsWith("L") });
   return out;

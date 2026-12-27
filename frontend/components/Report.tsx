@@ -27,9 +27,15 @@ export function Details({ r }: { r: Report }) {
     ["Structure", r.market_structure], ["Power of 3", r.power_of_3.text], ["Liquidity", r.liquidity_analysis], ["Gaps", r.fvg_analysis],
     ["Position", z ? `Price is in ${z.name.startsWith("above") || z.name.startsWith("below") ? `the area ${z.name}` : z.name}. Last swing range ${price(z.low)} to ${price(z.high)}.` : "No complete swing range yet."],
   ];
+  const shapes = r.chart_patterns ?? [];
+  const say = (p: Report["chart_patterns"][number]) =>
+    p.state === "forming" ? `${p.label}, still forming` :
+    p.state === "confirmed" ? `${p.label} broke ${p.direction > 0 ? "up" : "down"} through ${price(p.level)}, ${p.candles_ago} candles ago` :
+    p.state === "failed" ? `${p.label} failed, ${p.candles_ago} candles ago` : `${p.label} ran out of time`;
   return (
     <>
       <dl className="facts">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      {shapes.length > 0 && <><h3>Chart patterns on screen</h3><ul>{shapes.map((p, i) => <li key={`${p.name}${i}`}>{say(p)}</li>)}</ul></>}
       <h3>{r.status === "SETUP" ? "Conditions met" : "What to wait for"}</h3>
       <ul>{r.confirmation_conditions.map((c) => <li key={c}>{c}</li>)}</ul>
       {r.invalidation_conditions.length > 0 && <><h3>What would prove it wrong</h3><ul>{r.invalidation_conditions.map((c) => <li key={c}>{c}</li>)}</ul></>}

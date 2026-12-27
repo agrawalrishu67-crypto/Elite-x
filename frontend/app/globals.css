@@ -156,3 +156,9 @@ td[data-dir="down"] { color: var(--bad); }
 .ticks { margin: 0; padding-left: 1.1rem; display: grid; gap: 6px; max-width: 74ch; }
 .ticks.bad-list li { color: #f0a48c; }
 @media (max-width: 600px) { .verdict-big strong { font-size: 34px; } }
+
+/* chart pattern list */
+.state { font-size: 12px; color: var(--soft); white-space: nowrap; }
+.state.forming { color: var(--gold-hi); }
+.state.confirmed { color: var(--good); }
+.state.failed { color: var(--bad); }

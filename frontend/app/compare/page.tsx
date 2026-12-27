@@ -7,7 +7,7 @@ import { TIMEFRAMES, price, when, type ChartData, type Tf } from "@/lib/api";
 import { useData } from "@/lib/useData";
 
 type Multi = { bias: string; summary: string; conflicts: string[]; rows: { timeframe: Tf; role: string; bias: string; phase: string; status: string; zone: string | null; price: number; atr: number; closed_at: number }[] };
-const LAYERS: Layers = { setups: true, po3: false, structure: true, gaps: true, inverse: false, liquidity: false, swings: false, past: false };
+const LAYERS: Layers = { formations: false, setups: true, po3: false, structure: true, gaps: true, inverse: false, liquidity: false, swings: false, past: false };
 const NONE = new Set<string>();
 const PHASE: Record<string, string> = { none: "None", accumulation: "Accumulation", manipulation: "Manipulation", distribution: "Distribution" };
 
@@ -20,7 +20,7 @@ function Pane({ start }: { start: Tf }) {
       <div className="bar">
         <label className="inline">Timeframe <select value={tf} onChange={(e) => setTf(e.target.value as Tf)}>{TIMEFRAMES.map((t) => <option key={t}>{t}</option>)}</select></label>
         {d && <span>{d.report.market_bias}</span>}
-        <span className="grow" /><Link href={`/chart?tf=${tf}`}>Open full chart</Link>
+        <span className="grow" /><Link href={`/?tf=${tf}`}>Open full chart</Link>
       </div>
       {d ? <Chart data={d} tf={tf} layers={LAYERS} patterns={NONE} compact /> : <div className="hole">{error ? <Problem text={error} retry={reload} /> : <p className="muted">Loading {tf} candles</p>}</div>}
     </section>

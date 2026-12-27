@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 
+from . import formations as form
 from . import patterns as pat
 from .breakout import find_breakouts
 from .candle import TF_SECONDS, Candle, atr
@@ -30,6 +31,7 @@ class Result:
     levels: list[Level]
     ranges: list[Range]
     setups: list[Setup]
+    formations: list[form.Formation]
 
 
 def run(cs: Sequence[Candle], tf: str, cost: float = DEFAULT_COST) -> Result:
@@ -46,7 +48,7 @@ def run(cs: Sequence[Candle], tf: str, cost: float = DEFAULT_COST) -> Result:
     for s in setups:
         settle(cs, s, cost)
     setups.sort(key=lambda s: s.known)
-    return Result(cs, tf, a, st, ps, gaps, inv, lv, rs, setups)
+    return Result(cs, tf, a, st, ps, gaps, inv, lv, rs, setups, form.find(cs, a))
 
 
 def _zone_position(cs: Sequence[Candle], st: Structure) -> dict | None:
@@ -167,6 +169,12 @@ def report(r: Result) -> dict:
         # deliberately null: a rule match is not a win probability. Measured results live in /stats.
         "confidence": None,
         "reasoning": why,
+        "chart_patterns": [
+            {"name": f.name, "label": form.NAMES[f.name], "state": f.state, "direction": f.direction,
+             "level": f.level if f.level is not None else round(f.line_at(t), 2),
+             "candles_ago": t - (f.resolved if f.resolved is not None else f.known)}
+            for f in form.live(r.formations, len(cs), fresh=20)
+        ],
         "data_timestamp": last.ts + TF_SECONDS[r.tf],
     }
 
@@ -196,6 +204,14 @@ def overlays(r: Result, since: int = 0) -> dict:
         "ranges": [{"start": ts(g.start), "end": ts(g.end), "high": g.high, "low": g.low, "phase": g.phase, "swept_side": g.swept_side,
                     "manipulation": ts(g.manipulation_i), "extreme_at": ts(g.extreme_i), "extreme": g.extreme, "reclaim": ts(g.reclaim_i), "major_sweep": g.major_sweep}
                    for g in r.ranges if g.end >= since],
+        "formations": [{"name": f.name, "label": form.NAMES[f.name], "direction": f.direction, "state": f.state,
+                        "points": [{"at": ts(i), "price": round(p, 2)} for i, p in f.points],
+                        "start": ts(f.start), "known": ts(f.known), "to": ts(f.resolved),
+                        "line": {"from": {"at": ts(f.known), "price": round(f.line_at(f.known), 2)},
+                                 "to": {"at": ts(min(len(cs) - 1, f.resolved if f.resolved is not None else len(cs) - 1)),
+                                        "price": round(f.line_at(min(len(cs) - 1, f.resolved if f.resolved is not None else len(cs) - 1)), 2)}},
+                        "level": f.level, **f.extras}
+                       for f in r.formations if f.known >= since],
         "setups": [{**{k: v for k, v in asdict(s).items() if k not in ("anchor", "known", "exit_i", "context")},
                     "anchor": ts(s.anchor), "known": ts(s.known), "exit": ts(s.exit_i)}
                    for s in r.setups if s.known >= since],

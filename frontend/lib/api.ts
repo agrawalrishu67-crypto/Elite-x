@@ -37,6 +37,7 @@ export type Report = {
   take_profit: Target[]; risk_reward: number | null; market_structure: string; liquidity_analysis: string; fvg_analysis: string;
   power_of_3: { phase: string; text: string }; premium_discount: { high: number; low: number; position: number; name: string } | null;
   confirmation_conditions: string[]; invalidation_conditions: string[]; conflicts: string[]; reasoning: string; data_timestamp: number;
+  chart_patterns: { name: string; label: string; state: "forming" | "confirmed" | "failed" | "expired"; direction: number; level: number; candles_ago: number }[];
 };
 type Zone = { direction: number; top: number; bottom: number; from: number; known: number; to: number | null; status: string };
 export type Overlays = {
@@ -47,6 +48,10 @@ export type Overlays = {
   inverse_gaps: (Zone & { location: string; well_placed: boolean })[];
   liquidity: { kind: string; side: number; price: number; from: number; known: number; to: number | null; status: string }[];
   ranges: { start: number; end: number; high: number; low: number; phase: string; swept_side: number; manipulation: number | null; extreme_at: number | null; extreme: number | null; reclaim: number | null }[];
+  formations: { name: string; label: string; direction: number; state: "forming" | "confirmed" | "failed" | "expired";
+    points: { at: number; price: number }[]; start: number; known: number; to: number | null;
+    line: { from: { at: number; price: number }; to: { at: number; price: number } }; level: number | null;
+    neckline?: number | number[]; upper?: number; lower?: number; head?: number; pole?: number; neutral?: boolean; at?: number }[];
   setups: { strategy: string; entry_type: string; grade: string; direction: number; entry: number; stop: number; targets: Target[]; conditions: string[]; invalidation: string; outcome: string; r: number | null; anchor: number; known: number; exit: number | null }[];
 };
 export type ChartData = { candles: Candle[]; forming: Candle | null; overlays: Overlays; report: Report; next_until: number | null; missing: number; error: string | null };

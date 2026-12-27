@@ -8,8 +8,8 @@ For a direction, Claude and ChatGPT judge the same report separately. If they di
 
 | Page | What it does |
 |---|---|
-| Trade | The one screen: the candle forming now, the price action behind it, and buy, sell or wait with entry, stop, targets and size. Nothing is placed for you |
-| Chart | Candles with patterns, BOS and CHoCH, fair value and inverse gaps, liquidity, Power of 3 phases and setups. Replay, drawings, position size, written explanation, and a buy, sell or wait verdict from two models |
+| Trade | A summary of the same reading in words: the candle forming now, the price action behind it, and buy, sell or wait with entry, stop, targets and size. Nothing is placed for you |
+| Chart | The main screen. Candles with chart patterns, candle patterns, BOS and CHoCH, fair value and inverse gaps, liquidity, Power of 3 phases and setups. Replay, drawings, position size, written explanation, and a buy, sell or wait verdict from two models |
 | Compare | Four timeframes side by side, with conflicts between them |
 | Learn | Next-candle practice (both scenarios, what would prove each wrong, similar past candles) and lessons on each pattern |
 | Statistics | Every pattern against a baseline and every setup after costs, with uncertainty ranges |
@@ -77,3 +77,20 @@ The server needs outbound access to both. It refetches at most once an hour, and
 calendar in place and says on the page that it may be out of date. No event is ever written by a model, and the app
 does not predict what a release will say. To add a paid headlines provider later, write a function returning
 `list[Event]` and add it to `SOURCES` in `backend/app/news/sources.py`; nothing else changes.
+
+## Chart patterns
+
+`backend/app/engine/formations.py` finds double tops and bottoms, triple tops and bottoms, head and
+shoulders and its inverse, ascending, descending and symmetrical triangles, rising and falling wedges,
+and bull and bear flags. Each one is found only from pivots that are already confirmed, so a shape
+never appears on a candle that had not closed, and each is then followed:
+
+| State | Means |
+|---|---|
+| forming | The shape is complete and price has not left it |
+| confirmed | A candle closed through the line that defines it |
+| failed | Price went the other way, beyond the shape, first |
+| expired | Neither happened within a fair number of candles |
+
+A shape is not a forecast. On random practice candles these shapes confirm about as often as they fail,
+and a test holds the detector to that, so nothing here can pretend to an edge it does not have.

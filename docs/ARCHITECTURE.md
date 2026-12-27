@@ -13,11 +13,12 @@ browser ── Caddy (HTTPS) ─┬─ web   Next.js, React, Lightweight Charts
 | `backend/app/market` | Price provider interface, Twelve Data adapter, storage, CSV import, background refresh |
 | `backend/app/ai` | Claude and ChatGPT explanations and verdicts, number check, fixed-wording fallback |
 | `backend/app/trades.py`, `risk.py`, `risk_engine.py` | Trade import and analysis, position size, account limits |
+| `backend/app/engine/formations.py` | Classic chart patterns and the state each one is in |
 | `backend/app/backtest.py` | Filters over the setups the engine already found, with a money curve and an out-of-sample split |
 | `backend/app/news/sources.py` | Official calendar feeds behind one swappable interface, with a shipped FOMC fallback that labels itself |
 | `backend/app/news/service.py`, `reactions.py` | Stores the calendar; measures what the price did around past releases |
 | `backend/app/main.py`, `security.py` | Routes, sessions, limits |
-| `frontend/app/page.tsx` | The one trade screen, from `GET /api/now/{tf}` |
+| `frontend/app/trade/page.tsx` | The trade summary in words, from `GET /api/now/{tf}` |
 | `frontend/components/Chart.tsx` | Chart and overlay drawing |
 
 ## Decisions that matter
